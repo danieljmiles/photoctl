@@ -2,12 +2,6 @@
 
 All notable changes to PhotoCTL are recorded here. PhotoCTL uses semantic versioning.
 
-## Unreleased
-
-- If a request gets stuck inside an Apple framework, PhotoCTL Capability Host restarts itself within 15 seconds of the request's time limit. One stuck image could block every later command until `photoctl permissions restart-host`.
-- PhotoCTL Capability Host has a new icon, the pixel bloom from PhotoCTL's Terminal banner.
-- The MCP server sends its icon and website to apps that show them, and answers `ping` from clients on the 2026-07-28 protocol.
-
 ## 1.0.0
 
 The first public release.
@@ -16,7 +10,7 @@ The first public release.
 
 - **Install PhotoCTL**, a signed and notarized Mac app in `PhotoCTL-arm64.dmg`. It checks the publisher and Gatekeeper approval before running anything, installs PhotoCTL in your home folder without an administrator password, and runs guided setup in Terminal: Photos access, optional selection access, AI apps, and an optional Tailscale endpoint. Python is included.
 - **Build it yourself** with `./install.sh --from-source`. It doesn't need a paid Apple developer account; without a signing identity, rebuilds can require Photos access again.
-- **PhotoCTL Capability Host**, the signed background app in `~/Applications` that holds the Photos permission and reads the library for Terminal, scripts, and AI apps. It never calls PhotoKit's write APIs and never opens the Photos database.
+- **PhotoCTL Capability Host**, the signed background app in `~/Applications` that holds the Photos permission and reads the library for Terminal, scripts, and AI apps. It never calls PhotoKit's write APIs and never opens the Photos database. If a request gets stuck, the app restarts itself so later commands keep working.
 - An install or upgrade that fails, including at host startup, restores the previous version. Upgrades keep permissions, numeric IDs, preferences, and remote credentials.
 - Shell completion for zsh, bash, and fish: commands, actions, and flags.
 
