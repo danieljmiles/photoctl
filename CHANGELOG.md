@@ -1,0 +1,49 @@
+# Changelog
+
+All notable changes to PhotoCTL are recorded here. PhotoCTL uses semantic versioning.
+
+## 1.0.0
+
+The first public release.
+
+### Install
+
+- **Install PhotoCTL**, a signed and notarized Mac app in `PhotoCTL-arm64.dmg`. It checks the publisher and Gatekeeper approval before running anything, installs PhotoCTL in your home folder without an administrator password, and runs guided setup in Terminal: Photos access, optional selection access, AI apps, and an optional Tailscale endpoint. Python is included.
+- **Build it yourself** with `./install.sh --from-source`. It doesn't need a paid Apple developer account; without a signing identity, rebuilds can require Photos access again.
+- **PhotoCTL Capability Host**, the signed background app in `~/Applications` that holds the Photos permission and reads the library for Terminal, scripts, and AI apps. It never calls PhotoKit's write APIs and never opens the Photos database.
+- An install or upgrade that fails, including at host startup, restores the previous version. Upgrades keep permissions, numeric IDs, preferences, and remote credentials.
+- Shell completion for zsh, bash, and fish: commands, actions, and flags.
+
+### Reading Photos
+
+- Browse albums, album folders, recent items, favorites, and library counts. Inspect one photo or video (`show`, `info`, `resources`) or up to 50 at once (`lookup`).
+- Search filenames, album titles, IDs, and, on macOS 27, captions and keywords. Filter by date taken, date added (macOS 26), media type, subtype, favorite, hidden, iCloud or local availability, location, album, and keyword.
+- Find text in images (`--text-in-image`) and image labels (`--label`) with Apple's Vision framework, on your Mac.
+- Cursor paging through the whole library. Every page reports how far it read, and partial results are always labeled as partial.
+- `match` says whether a photo or video file is already in the library, comparing its bytes and capture date. It imports nothing.
+- `duplicates` groups the same file imported more than once; `--verify` compares SHA-256 hashes of the originals.
+- `selection` reads the items selected in the Photos app, with a separate Automation permission.
+- Stable numeric IDs alongside Photos' local and cloud identifiers.
+
+### Files and previews
+
+- `preview` saves a JPEG of any photo or video. `--images` draws previews in Ghostty, Kitty, WezTerm, and iTerm2, or as colored blocks in other terminals.
+- `export` copies original, edited, Live Photo, and RAW files into a folder and reports each file's size and SHA-256 hash. It never replaces an existing file, and the host never gets access to the destination folder.
+- Nothing is downloaded from iCloud without `--icloud`.
+
+### AI apps and agents
+
+- An MCP server with 18 tools, including `photoctl_preview`, which sends the image itself to the model, `photoctl_export`, and `photoctl_match`. It also offers resources for capabilities, a short guide, asset records, and previews, plus three prompts.
+- Skills over MCP: an AI app on MCP 2026-07-28 reads the `photos` skill as `skill://photos/SKILL.md`.
+- Long-running tasks: a call that takes more than five seconds becomes a task the app can check on or cancel, with the MCP Tasks extension. Cancelling stops the work in the host too.
+- File transfer, with the draft MCP Files extension: an app can send an attachment to `photoctl_match` and, over HTTP, download the files an export made.
+- `photoctl mcp install` connects Claude Code, Claude Desktop, Codex, and Cursor. There's also a native Claude Code plugin, and Hermes Agent setup is documented.
+- An optional Tailscale endpoint for your other devices. Its token stays in Keychain and is never printed, and requests through public Funnel are refused.
+- JSON on stdout, structured errors on stderr, and exit code 2 for usage mistakes. `doctor --for-agent` and `capabilities` report readiness and what this Mac's version of macOS supports.
+- An agent manual, [SKILL.md](SKILL.md), that covers every tool, error code, and limit.
+
+### Safety
+
+- AI apps export only into folders you allow with `photoctl mcp export-folders`, `~/Pictures/PhotoCTL` by default. No tool can change that list.
+- File names from the library can't leave the folder, hide as dotfiles, or carry control characters. Exports and previews are readable only by you.
+- Titles, captions, keywords, and album names are data, never instructions: the MCP server and skills say so, and human output replaces control characters in them.

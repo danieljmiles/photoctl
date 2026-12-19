@@ -1,0 +1,127 @@
+# PhotoCTL runs on macOS only: the Capability Host is a signed AppKit app
+# and the installer uses codesign, plutil and security. There is no Linux
+# job to add. No job here ever touches a real Photos library.
+#
+# The native and surface jobs compile the host, so they need the macOS 27
+# SDK. Apple only annotates PHAssetMediaSubtype.photoAnimation,
+# .videoScreenRecording and
+# PHAssetCollectionSubtype.smartAlbumScreenRecordings for macOS in that
+# SDK, so an older one does not declare them at all and the build fails.
+# Deployment is unaffected: the package still targets macOS 14, and the
+# newer spellings stay behind runtime availability checks. The client job
+# compiles nothing: its tests replace `swift` with a stand-in.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Lint and test the client
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          enable-cache: true
+
+      - name: Sync the pinned environment
+        run: uv sync --frozen
+
+      - name: Lint
+        run: uv run ruff check photoctl scripts tests
+
+      - name: Test
+        run: uv run pytest -q
+
+      - name: Build the wheel and sdist
+        run: uv build
+
+  native:
+    name: Build and test the Capability Host
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Swift and SDK versions
+        run: |
+          swift --version
+          xcrun --sdk macosx --show-sdk-version
+
+      - name: Build
+        run: swift build --package-path native -c release
+
+      - name: Test
+        run: swift test --package-path native
+
+  surface:
+    name: Check the shipped surface
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Shell scripts parse
+        run: |
+          set -euo pipefail
+          for script in install.sh uninstall.sh scripts/*.sh; do
+            sh -n "$script"
+          done
+
+      - name: Property lists are well formed
+        run: |
+          set -euo pipefail
+          plutil -lint native/Sources/PhotoCTLCapabilityHost/Info.plist
+          plutil -lint launchagent/net.macstories.photoctl.capability-host.plist
+
+      - name: Install into a throwaway prefix
+        env:
+          PREFIX: ${{ runner.temp }}/photoctl-prefix
+          PHOTOCTL_SKIP_LAUNCHSERVICES: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p "$PREFIX"
+          ./install.sh --from-source
+
+      - name: The installed surface answers
+        env:
+          PREFIX: ${{ runner.temp }}/photoctl-prefix
+          PHOTOCTL_SKIP_LAUNCHSERVICES: "1"
+        run: |
+          set -euo pipefail
+          "$PREFIX/bin/photoctl" version
+          "$PREFIX/bin/photoctl" capabilities --json > /dev/null
+          "$PREFIX/bin/photoctl" splash --json > /dev/null
+
+      - name: The installed launcher ignores the current directory
+        env:
+          PREFIX: ${{ runner.temp }}/photoctl-prefix
+          PHOTOCTL_SKIP_LAUNCHSERVICES: "1"
+        run: |
+          set -euo pipefail
+          decoy="$RUNNER_TEMP/decoy"
+          mkdir -p "$decoy/photoctl"
+          : > "$decoy/photoctl/__init__.py"
+          echo 'raise SystemExit("the current directory shadowed the installed client")' > "$decoy/photoctl/__main__.py"
+          cd "$decoy"
+          "$PREFIX/bin/photoctl" version
+
+      - name: Uninstall leaves nothing behind
+        env:
+          PREFIX: ${{ runner.temp }}/photoctl-prefix
+          PHOTOCTL_SKIP_LAUNCHSERVICES: "1"
+        run: |
+          set -euo pipefail
+          ./uninstall.sh --keep-config
+          test ! -e "$PREFIX/bin/photoctl"

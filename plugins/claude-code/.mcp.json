@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "photoctl": {
+      "command": "sh",
+      "args": ["-c", "exec \"${PHOTOCTL_MCP_LAUNCHER:-$HOME/bin/photoctl}\" mcp serve"]
+    }
+  }
+}

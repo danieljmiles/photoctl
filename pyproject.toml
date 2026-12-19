@@ -1,0 +1,27 @@
+[project]
+name = "photoctl"
+version = "1.0.0"
+description = "Read-only Apple Photos CLI"
+requires-python = ">=3.13"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.txt"]
+authors = [{ name = "Federico Viticci" }]
+urls = { Repository = "https://github.com/viticci/photoctl" }
+
+[project.scripts]
+photoctl = "photoctl.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["photoctl"]
+
+[dependency-groups]
+dev = ["pytest>=8", "pillow>=10", "ruff==0.15.21"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"

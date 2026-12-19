@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>PhotoCTL Capability Host</string>
+    <key>CFBundleExecutable</key>
+    <string>PhotoCTL Capability Host</string>
+    <key>CFBundleIconFile</key>
+    <string>PhotoCTL</string>
+    <key>CFBundleIconName</key>
+    <string>PhotoCTL</string>
+    <key>CFBundleIdentifier</key>
+    <string>net.macstories.photoctl.capability-host</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>PhotoCTL Capability Host</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>6</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>PhotoCTL reads which photos you selected in Photos when you ask it to. It never changes the library.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>PhotoCTL reads your Photos library when you list, search, or inspect photos. It never changes the library.</string>
+    <key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+    <true/>
+</dict>
+</plist>
