@@ -40,7 +40,10 @@ accepts no shell command, executable, or working directory.
 The host handles one request at a time. Other connections queue (backlog
 64) and may time out. A timeout is `capability_host_timeout`; a refused
 connection is `capability_host_unavailable`, even if a stale socket file
-exists. Run doctor for diagnosis. Reinstalling is not a timeout repair.
+exists. A request still running 10 seconds after its deadline is stuck in a
+call that cannot be cancelled, so the host quits and macOS starts a new one.
+Requests queued behind it fail with `capability_host_unavailable`; retry
+them. Run doctor for diagnosis. Reinstalling is not a timeout repair.
 
 ## Photos access
 

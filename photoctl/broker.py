@@ -79,7 +79,9 @@ class HostTimeout(CapabilityHostError):
             message
             or (
                 "PhotoCTL Capability Host timed out. It is installed and likely "
-                "busy or stalled; Photos authorization is unchanged. Retry, or "
+                "busy or stalled; Photos authorization is unchanged. If a "
+                "request is stuck, the host restarts itself about 15 seconds after "
+                "that request's time limit. Retry then, or "
                 "`photoctl permissions restart-host` if it stays stalled. "
                 "Do not reinstall."
             ),

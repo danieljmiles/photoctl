@@ -2,6 +2,10 @@
 
 All notable changes to PhotoCTL are recorded here. PhotoCTL uses semantic versioning.
 
+## Unreleased
+
+- If a request gets stuck inside an Apple framework, PhotoCTL Capability Host restarts itself within 15 seconds of the request's time limit. One stuck image could block every later command until `photoctl permissions restart-host`.
+
 ## 1.0.0
 
 The first public release.

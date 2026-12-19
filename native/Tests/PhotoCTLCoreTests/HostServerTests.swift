@@ -139,5 +139,30 @@ extension HostSocketTests {
             #expect(try HostClient.send(.ping(), socketPath: url, timeout: 8)["status"] as? String == "ok")
             #expect(Date().timeIntervalSince(started) < 3)
         }
+
+        /// Vision once waited forever on one image, where no deadline check
+        /// could run, and every later command timed out behind it.
+        @Test func aRequestStuckPastItsDeadlineIsReported() throws {
+            let url = socketURL()
+            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+            let stalled = DispatchSemaphore(value: 0)
+            let release = DispatchSemaphore(value: 0)
+            let server = HostServer(socketPath: url, stallGrace: 0.2, onStall: { stalled.signal() }) { request in
+                if request.argv == ["stats"] { release.wait() }
+                return ["status": "ok", "protocolVersion": PhotoCTLInfo.protocolVersion]
+            }
+            try server.start()
+            defer { server.stop() }
+
+            // A request that answers in time leaves nothing behind to fire.
+            _ = try HostClient.send(.run(["recent"], timeout: 0.1), socketPath: url, timeout: 5)
+            #expect(stalled.wait(timeout: .now() + 0.6) == .timedOut)
+
+            let caller = try connectRaw(to: url)
+            defer { close(caller) }
+            try HostIO.writeAll(caller, try HostFrame.encode(HostRequest.run(["stats"], timeout: 0.1)))
+            #expect(stalled.wait(timeout: .now() + 3) == .success)
+            release.signal()
+        }
     }
 }

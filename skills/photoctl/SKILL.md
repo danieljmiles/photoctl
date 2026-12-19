@@ -38,7 +38,8 @@ Do not retry library reads first or grant Photos to Terminal, Python,
 Hermes, Codex, Claude, Grok Build, or another agent runtime.
 
 A timeout can mean the host is busy: it handles one request at a time.
-Retry once, then consider `photoctl permissions restart-host`. Reinstalling
+If a request is stuck, the host restarts itself within 15 seconds of that
+request's time limit. Wait that long and retry once, then consider `photoctl permissions restart-host`. Reinstalling
 is not a timeout repair and can reset the Photos grant. A protocol mismatch
 requires a matching client and host; ask the user before reinstalling unless
 installation is already part of the authorized task.

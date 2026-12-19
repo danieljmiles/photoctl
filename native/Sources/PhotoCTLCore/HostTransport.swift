@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import os
 
 public final class HostClient {
     public static func send(
@@ -47,20 +48,29 @@ public final class HostServer: @unchecked Sendable {
 
     private let socketPath: URL
     private let clientTimeout: TimeInterval
+    private let stallGrace: TimeInterval
+    private let onStall: @Sendable () -> Void
     private let handler: Handler
     private var listenFD: Int32 = -1
     // Every request is a person or an agent waiting for the answer.
     private let queue = DispatchQueue(label: "net.macstories.photoctl.host", qos: .userInitiated)
+    // Its own queue, so it still runs when a stuck framework call has used up
+    // the shared threads.
+    private let watchdog = DispatchQueue(label: "net.macstories.photoctl.watchdog", qos: .userInitiated)
     private var running = false
     private var socketIdentity: (dev_t, ino_t)?
 
     public init(
         socketPath: URL,
         clientTimeout: TimeInterval = HostIO.clientTimeout,
+        stallGrace: TimeInterval = 10,
+        onStall: @escaping @Sendable () -> Void = HostServer.quitForRestart,
         handler: @escaping Handler
     ) {
         self.socketPath = socketPath
         self.clientTimeout = clientTimeout
+        self.stallGrace = stallGrace
+        self.onStall = onStall
         self.handler = handler
     }
 
@@ -191,7 +201,7 @@ public final class HostServer: @unchecked Sendable {
                 reason: "Answering a PhotoCTL request"
             )
             defer { ProcessInfo.processInfo.endActivity(activity) }
-            let response = try handler(request)
+            let response = try answer(request)
             try HostIO.writeAll(fd, try HostFrame.encodeObject(response))
         } catch let error as PhotoCTLError {
             try? HostIO.writeAll(fd, try HostFrame.encode(HostErrorResult(error)))
@@ -201,6 +211,32 @@ public final class HostServer: @unchecked Sendable {
                 try HostFrame.encode(HostErrorResult(.hostUnhealthy(error.localizedDescription)))
             )
         }
+    }
+
+    /// Run the handler, and call `onStall` if it is still running `stallGrace`
+    /// seconds after the request's deadline. The handler checks the deadline
+    /// between steps, so this fires only when one step never returns. By then
+    /// the client has stopped waiting.
+    private func answer(_ request: HostRequest) throws -> [String: Any] {
+        guard let deadline = request.deadlineEpoch else { return try handler(request) }
+        let remaining = max(0, deadline - Date().timeIntervalSince1970)
+        // Not `asyncAfter`: macOS may run that late, by 13 seconds on a
+        // three-minute wait.
+        let stall = DispatchSource.makeTimerSource(queue: watchdog)
+        stall.schedule(deadline: .now() + remaining + stallGrace, leeway: .milliseconds(100))
+        stall.setEventHandler(handler: DispatchWorkItem(block: onStall))
+        stall.activate()
+        defer { stall.cancel() }
+        return try handler(request)
+    }
+
+    /// A stuck framework call cannot be cancelled, and the host answers one
+    /// request at a time, so it quits and launchd starts a new one. `_exit`
+    /// skips cleanup that could wait on the stuck call.
+    public static let quitForRestart: @Sendable () -> Void = {
+        Logger(subsystem: "net.macstories.photoctl", category: "host")
+            .fault("A request is stuck past its deadline. Quitting so launchd starts a new host.")
+        _exit(EX_TEMPFAIL)
     }
 
     /// Only the same user may talk to the host. `getpeereid` asks the
