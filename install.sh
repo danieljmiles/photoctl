@@ -449,7 +449,7 @@ echo "Next:"
 echo "  export PATH=\"$BIN_DIR:\$PATH\""
 echo "  photoctl onboard"
 echo "  photoctl doctor --for-agent --json"
-echo "  photoctl mcp install              # Claude Code, Codex, Cursor, Claude Desktop"
+echo "  photoctl mcp install              # Claude Code, Codex, Grok Build, Claude Desktop"
 echo "  photoctl mcp status"
 echo "  photoctl mcp install --client tailscale   # optional: other tailnet devices"
 fi

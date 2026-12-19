@@ -417,7 +417,7 @@ Connects AI apps. See [MCP](mcp.md).
 
 ```bash
 photoctl mcp install               # every supported app detected
-photoctl mcp install cursor        # one: claude-code, claude-desktop, codex, cursor
+photoctl mcp install codex         # one: claude-code, claude-desktop, codex, grok-build
 photoctl mcp install tailscale     # optional: your other devices
 photoctl mcp status
 photoctl mcp uninstall

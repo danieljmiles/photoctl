@@ -1,6 +1,6 @@
 """Writing and reading MCP client configs without losing anyone else's servers.
 
-Claude Desktop and Cursor keep every MCP server in one JSON file. PhotoCTL
+Claude Desktop and Grok Build keep every MCP server in one JSON file. PhotoCTL
 adds its own entry to that file, so a mistake here costs the user every
 other server they had configured.
 """
@@ -27,7 +27,7 @@ def home(tmp_path, monkeypatch):
     return path
 
 
-def _cursor_config(home):
+def _grok_build_config(home):
     config = home / ".cursor" / "mcp.json"
     config.parent.mkdir(parents=True, exist_ok=True)
     return config
@@ -36,39 +36,39 @@ def _cursor_config(home):
 def test_a_config_that_does_not_parse_is_left_alone(home):
     # One trailing comma made the whole file read as empty, and the merge
     # wrote back a file holding PhotoCTL and nothing else.
-    config = _cursor_config(home)
+    config = _grok_build_config(home)
     original = '{\n  "mcpServers": {\n    "notesctl": {"command": "/x/notesctl"},\n  }\n}\n'
     config.write_text(original, encoding="utf-8")
 
-    result = installers.install_client("cursor")
+    result = installers.install_client("grok-build")
 
     assert result["ok"] is False
     assert "not valid JSON" in result["error"]
     assert "note" not in result
     assert config.read_text(encoding="utf-8") == original
-    assert "cursor" not in preferences.mcp_installed_clients()
+    assert "grok-build" not in preferences.mcp_installed_clients()
 
 
 @pytest.mark.parametrize("text", ["[]", '"x"', '{"mcpServers": []}'])
 def test_a_config_of_the_wrong_shape_is_left_alone(home, text):
-    config = _cursor_config(home)
+    config = _grok_build_config(home)
     config.write_text(text, encoding="utf-8")
 
-    result = installers.install_client("cursor")
+    result = installers.install_client("grok-build")
 
     assert result["ok"] is False
     assert config.read_text(encoding="utf-8") == text
 
 
 def test_a_merge_keeps_every_other_server_and_the_file_mode(home):
-    config = _cursor_config(home)
+    config = _grok_build_config(home)
     config.write_text(
         json.dumps({"mcpServers": {"notesctl": {"command": "/x"}}, "other": {"café": 1}}),
         encoding="utf-8",
     )
     os.chmod(config, 0o640)
 
-    result = installers.install_client("cursor")
+    result = installers.install_client("grok-build")
 
     assert result["ok"] is True
     data = json.loads(config.read_text(encoding="utf-8"))
@@ -81,17 +81,17 @@ def test_a_merge_keeps_every_other_server_and_the_file_mode(home):
 
 
 def test_uninstall_leaves_an_unreadable_config_and_the_record_alone(home):
-    config = _cursor_config(home)
+    config = _grok_build_config(home)
     config.write_text(json.dumps({"mcpServers": {}}), encoding="utf-8")
-    assert installers.install_client("cursor")["ok"] is True
+    assert installers.install_client("grok-build")["ok"] is True
     broken = config.read_text(encoding="utf-8").replace("}", "},", 1)
     config.write_text(broken, encoding="utf-8")
 
-    result = installers.uninstall_client("cursor")
+    result = installers.uninstall_client("grok-build")
 
     assert result["ok"] is False
     assert config.read_text(encoding="utf-8") == broken
-    assert "cursor" in preferences.mcp_installed_clients()
+    assert "grok-build" in preferences.mcp_installed_clients()
 
 
 def test_status_reads_each_clients_own_config(home, monkeypatch):
@@ -123,7 +123,7 @@ def test_status_reads_each_clients_own_config(home, monkeypatch):
     clients = {client["id"]: client for client in installers.status()["clients"]}
     assert clients["claude-code"]["configured"] is True
     assert clients["codex"]["configured"] is True
-    assert clients["cursor"]["configured"] is True
+    assert clients["grok-build"]["configured"] is True
     assert clients["claude-desktop"]["configured"] is False
 
 
@@ -239,12 +239,23 @@ def test_an_unknown_client_is_a_usage_error_before_anything_changes(home, monkey
     from photoctl.cli import main
 
     monkeypatch.setattr(installers, 'which', lambda name: None)
-    assert main(['mcp', 'install', 'cursor', 'bogusclient']) == 2
+    assert main(['mcp', 'install', 'grok-build', 'bogusclient']) == 2
     captured = capsys.readouterr()
     assert captured.out == ''
     error = json.loads(captured.err)
     assert error['code'] == 'invalid_argument' and 'bogusclient' in error['message']
     assert not (home / '.cursor').exists()
+
+
+def test_the_old_name_still_connects_grok_build(home, capsys):
+    from photoctl.cli import main
+
+    _grok_build_config(home)
+    assert main(['mcp', 'install', 'cursor', 'grok-build', '--json']) == 0
+    assert [item['client'] for item in json.loads(capsys.readouterr().out)['clients']] == ['grok-build']
+    assert installers.configured_ids() == ['grok-build']
+    assert main(['mcp', 'uninstall', '--client', 'cursor']) == 0
+    assert installers.configured_ids() == []
 
 
 def test_an_app_cli_that_hangs_is_a_failed_result(monkeypatch):
@@ -264,10 +275,10 @@ def test_a_symlinked_config_stays_a_link(home, tmp_path):
     dotfiles = tmp_path / 'dotfiles' / 'mcp.json'
     dotfiles.parent.mkdir()
     dotfiles.write_text(json.dumps({'mcpServers': {'notesctl': {'command': '/x'}}}))
-    link = _cursor_config(home)
+    link = _grok_build_config(home)
     link.symlink_to(dotfiles)
 
-    assert installers.install_client('cursor')['ok'] is True
+    assert installers.install_client('grok-build')['ok'] is True
 
     assert link.is_symlink()
     assert set(json.loads(dotfiles.read_text())['mcpServers']) == {'notesctl', 'photoctl'}

@@ -35,7 +35,7 @@ is established.
 
 If the host is unavailable, call doctor once and follow `checks[].fix`.
 Do not retry library reads first or grant Photos to Terminal, Python,
-Hermes, Codex, Claude, Cursor, or another agent runtime.
+Hermes, Codex, Claude, Grok Build, or another agent runtime.
 
 A timeout can mean the host is busy: it handles one request at a time.
 Retry once, then consider `photoctl permissions restart-host`. Reinstalling
@@ -220,7 +220,7 @@ photoctl onboard
 photoctl mcp install --client claude-code
 photoctl mcp install --client claude-desktop
 photoctl mcp install --client codex
-photoctl mcp install --client cursor
+photoctl mcp install --client grok-build
 photoctl mcp status
 ```
 

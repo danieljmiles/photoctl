@@ -96,7 +96,7 @@ def _connect_apps(*, json_mode: bool, yes: bool) -> dict[str, Any]:
         mcp["status"] = "none"
         mcp["message"] = (
             "No supported AI app was detected (Claude Code, Claude Desktop, "
-            "Codex, Cursor). Run `photoctl mcp install` later."
+            "Codex, Grok Build). Run `photoctl mcp install` later."
         )
         if not json_mode:
             print()

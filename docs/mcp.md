@@ -2,7 +2,7 @@
 
 MCP (Model Context Protocol) is the open protocol AI apps use to discover
 and call tools. With PhotoCTL connected, Claude Code, Claude Desktop,
-Codex, Cursor, Hermes, and other MCP clients get 18 tools with validated
+Codex, Grok Build, Hermes, and other MCP clients get 18 tools with validated
 arguments. Clients on MCP 2026-07-28 can also use the [`photos` skill](#skill),
 [long calls as tasks](#long-calls), and [file transfer](#files). No tool
 changes the library; `photoctl_export` writes new files into a folder you
@@ -16,7 +16,7 @@ have their own pages.
 There are two transports:
 
 - **stdio.** The app on this Mac launches `photoctl mcp serve` as a
-  child process. Claude Code, Claude Desktop, Codex, and Cursor use this.
+  child process. Claude Code, Claude Desktop, Codex, and Grok Build use this.
 - **Streamable HTTP over Tailscale.** A token-protected HTTPS endpoint,
   reachable only from devices on your Tailscale network. See
   [Connect your other devices](#connect-your-other-devices-tailscale).
@@ -32,7 +32,7 @@ commands work any time:
 
 ```bash
 photoctl mcp install                 # every supported app it detects
-photoctl mcp install cursor          # one app: claude-code, claude-desktop, codex, or cursor
+photoctl mcp install grok-build      # one app: claude-code, claude-desktop, codex, or grok-build
 photoctl mcp install tailscale       # optional: your other devices
 photoctl mcp status
 photoctl mcp uninstall               # disconnect every detected app
@@ -42,9 +42,17 @@ With no app named, `install` connects every supported app it detects on
 this Mac, without asking. When it detects none, it changes nothing and
 says how to name one. `tailscale` is never included unless you name it.
 `uninstall` leaves an app alone when PhotoCTL was never added to it.
-Restart Claude Desktop afterwards; other apps pick PhotoCTL up in a new
-session. The AI app starts `photoctl mcp serve` itself; do not run it
-by hand.
+Restart Claude Desktop afterwards. Grok Build notices the change by itself,
+and other apps pick PhotoCTL up in a new session. The AI app starts
+`photoctl mcp serve` itself; do not run it by hand.
+
+Grok Build is the app that was called Cursor until November 30, 2026. It
+still reads `~/.cursor/mcp.json`, so that is the file `install` changes, and
+a version that still says Cursor works too. `photoctl mcp install cursor`
+does the same thing. Grok Build's terminal app, `grok`, reads that file
+too; check it with `grok mcp doctor photoctl`. Grok Build also loads Claude
+Code plugins, so with the [plugin](claude-code.md) enabled it lists PhotoCTL
+twice. Both entries start the same server.
 
 `install` uses each app's own mechanism (`claude mcp add`, `codex mcp add`,
 or the app's JSON file) and the full path to `photoctl`, so apps with a

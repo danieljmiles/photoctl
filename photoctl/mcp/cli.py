@@ -13,8 +13,10 @@ from . import HTTP_DEFAULT_PORT, SERVER_NAME, SERVER_TITLE
 # builds this parser, and loading the catalog cost each of them about 5 ms.
 
 
-CLIENT_NAMES = ("claude-code", "claude-desktop", "codex", "cursor", "tailscale")
-CLIENTS_HELP = "claude-code, claude-desktop, codex, cursor, or tailscale (default: every app detected)"
+CLIENT_NAMES = ("claude-code", "claude-desktop", "codex", "grok-build", "tailscale")
+#: Grok Build was called Cursor until late 2026. The old name keeps working.
+CLIENT_ALIASES = {"cursor": "grok-build"}
+CLIENTS_HELP = "claude-code, claude-desktop, codex, grok-build, or tailscale (default: every app detected)"
 NO_ENDPOINT = "No Tailscale endpoint yet. Run `photoctl mcp install tailscale` to create one."
 #: Copies stdin to the clipboard and marks it concealed, the nspasteboard.org
 #: type clipboard managers skip instead of recording. Universal Clipboard
@@ -130,6 +132,13 @@ def dispatch(args: argparse.Namespace, *, json_mode: bool = False) -> int:
         return 1
 
 
+def _named_clients(args: argparse.Namespace) -> list[str]:
+    """The apps named on the command line, each once and under its current name."""
+
+    names = [*(getattr(args, "clients_flag", None) or []), *(getattr(args, "clients_pos", None) or [])]
+    return list(dict.fromkeys(CLIENT_ALIASES.get(name, name) for name in names))
+
+
 def _unknown_client(clients: list[str]) -> int | None:
     """Refuse a client name PhotoCTL does not know, before anything changes."""
 
@@ -138,7 +147,7 @@ def _unknown_client(clients: list[str]) -> int | None:
         return None
     emit_error(
         code="invalid_argument",
-        message=f"Unknown client {unknown}. Use claude-code, claude-desktop, codex, cursor, or tailscale.",
+        message=f"Unknown client {unknown}. Use claude-code, claude-desktop, codex, grok-build, or tailscale.",
     )
     return 2
 
@@ -188,7 +197,7 @@ def run_serve(args: argparse.Namespace) -> int:
 def run_install(args: argparse.Namespace, json_mode: bool) -> int:
     from .installers import install_client, install_detected
 
-    clients = [*(getattr(args, "clients_flag", None) or []), *(getattr(args, "clients_pos", None) or [])]
+    clients = _named_clients(args)
     refused = _unknown_client(clients)
     if refused is not None:
         return refused
@@ -218,7 +227,7 @@ def run_install(args: argparse.Namespace, json_mode: bool) -> int:
 def run_uninstall(args: argparse.Namespace, json_mode: bool) -> int:
     from .installers import detected_ids, uninstall_client
 
-    clients = [*(getattr(args, "clients_flag", None) or []), *(getattr(args, "clients_pos", None) or [])]
+    clients = _named_clients(args)
     refused = _unknown_client(clients)
     if refused is not None:
         return refused
@@ -228,7 +237,7 @@ def run_uninstall(args: argparse.Namespace, json_mode: bool) -> int:
         if not clients:
             payload["note"] = (
                 "No supported AI app was found, so nothing was changed. To disconnect one anyway, "
-                "name it: photoctl mcp uninstall claude-code (or claude-desktop, codex, cursor, tailscale)."
+                "name it: photoctl mcp uninstall claude-code (or claude-desktop, codex, grok-build, tailscale)."
             )
     results = [uninstall_client(client, dry_run=bool(getattr(args, "dry_run", False))) for client in clients]
     payload.update(ok=all(item.get("ok") for item in results), clients=results)

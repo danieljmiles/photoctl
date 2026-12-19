@@ -1,6 +1,6 @@
 """The MCP server: framing, protocol eras, tool contracts, results.
 
-MCP is how Claude, Codex and Cursor reach PhotoCTL. It is the surface an
+MCP is how Claude, Codex and Grok Build reach PhotoCTL. It is the surface an
 agent actually drives, and it had no tests. These exercise the real
 dispatcher end to end, against the fake Capability Host where a command
 has to reach the library, so a change that breaks an agent fails here

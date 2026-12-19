@@ -37,7 +37,7 @@ The first public release.
 - Skills over MCP: an AI app on MCP 2026-07-28 reads the `photos` skill as `skill://photos/SKILL.md`.
 - Long-running tasks: a call that takes more than five seconds becomes a task the app can check on or cancel, with the MCP Tasks extension. Cancelling stops the work in the host too.
 - File transfer, with the draft MCP Files extension: an app can send an attachment to `photoctl_match` and, over HTTP, download the files an export made.
-- `photoctl mcp install` connects Claude Code, Claude Desktop, Codex, and Cursor. There's also a native Claude Code plugin, and Hermes Agent setup is documented.
+- `photoctl mcp install` connects Claude Code, Claude Desktop, Codex, and Grok Build, the app that was called Cursor. There's also a native Claude Code plugin, and Hermes Agent setup is documented.
 - An optional Tailscale endpoint for your other devices. Its token stays in Keychain and is never printed, and requests through public Funnel are refused.
 - JSON on stdout, structured errors on stderr, and exit code 2 for usage mistakes. `doctor --for-agent` and `capabilities` report readiness and what this Mac's version of macOS supports.
 - An agent manual, [SKILL.md](SKILL.md), that covers every tool, error code, and limit.

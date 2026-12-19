@@ -128,6 +128,7 @@ project connections alone. Direct MCP registration remains available:
 photoctl mcp install --client claude-code
 photoctl mcp install --client claude-desktop
 photoctl mcp install --client codex
+photoctl mcp install --client grok-build
 photoctl mcp status
 ```
 
@@ -167,6 +168,6 @@ preserves preferences and remote credentials too; omit it to remove them.
 AI app connections are separate. Run `photoctl mcp uninstall` before removing
 PhotoCTL; it disconnects every supported app it detects, and leaves an app
 alone when PhotoCTL was never added to it. To disconnect one app, name it,
-as in `photoctl mcp uninstall cursor`.
+as in `photoctl mcp uninstall grok-build`.
 If you use the Claude Code plugin, remove it with
 `claude plugin uninstall photoctl@photoctl` before uninstalling PhotoCTL.

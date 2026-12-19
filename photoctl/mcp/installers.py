@@ -19,12 +19,12 @@ from .catalog import MCP_TOOL_NAMES
 from . import launcher as launcher_mod
 from . import tailscale
 
-PRIMARY_CLIENTS = ("claude-code", "codex", "claude-desktop", "cursor")
+PRIMARY_CLIENTS = ("claude-code", "codex", "claude-desktop", "grok-build")
 CLIENT_LABELS = {
     "claude-code": "Claude Code",
     "codex": "Codex",
     "claude-desktop": "Claude Desktop",
-    "cursor": "Cursor",
+    "grok-build": "Grok Build",
     "tailscale": "Your other devices (Tailscale)",
 }
 
@@ -37,7 +37,9 @@ def _claude_desktop_config() -> Path:
     return Path.home() / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json"
 
 
-def _cursor_config() -> Path:
+def _grok_build_config() -> Path:
+    """Grok Build was called Cursor, and still keeps its settings in Cursor's folder."""
+
     return Path.home() / ".cursor" / "mcp.json"
 
 
@@ -62,9 +64,8 @@ def detected_ids() -> list[str]:
     desktop = _claude_desktop_config()
     if desktop.parent.is_dir():
         found.append("claude-desktop")
-    cursor = _cursor_config()
-    if cursor.parent.is_dir():
-        found.append("cursor")
+    if _grok_build_config().parent.is_dir():
+        found.append("grok-build")
     return found
 
 
@@ -73,7 +74,7 @@ def _read_config(path: Path) -> dict[str, Any]:
 
     Raises ValueError when the file is there but is not a JSON object.
     Reading such a file as empty and writing the merge back is what wiped
-    every other server from a Cursor config that had one trailing comma.
+    every other server from a Grok Build config that had one trailing comma.
     """
 
     if not path.exists():
@@ -216,8 +217,8 @@ def configured_ids() -> list[str]:
         found.append("codex")
     if _json_config_has_server(_claude_desktop_config()):
         found.append("claude-desktop")
-    if _json_config_has_server(_cursor_config()):
-        found.append("cursor")
+    if _json_config_has_server(_grok_build_config()):
+        found.append("grok-build")
     return found
 
 
@@ -299,15 +300,15 @@ def install_client(client: str, *, dry_run: bool = False, port: int | None = Non
             entry["note"] = "Restart Claude Desktop (and Cowork) so it reloads MCP servers."
             preferences.add_mcp_client(client)
         return entry
-    if client == "cursor":
-        path = _cursor_config()
+    if client == "grok-build":
+        path = _grok_build_config()
         server = {"command": str(launcher), "args": ["mcp", "serve"]}
         if dry_run:
             return {**entry, "ok": True, "dryRun": True, "path": str(path)}
         merged = _merge_json(path, server)
         entry.update(merged)
         if merged["ok"]:
-            entry["note"] = "Reload Cursor MCP servers after install."
+            entry["note"] = "Grok Build loads the change by itself. If PhotoCTL is missing, restart the app."
             preferences.add_mcp_client(client)
         return entry
     return {**entry, "error": f"unknown client {client}"}
@@ -360,8 +361,8 @@ def uninstall_client(client: str, *, dry_run: bool = False) -> dict[str, Any]:
         if merged["ok"]:
             preferences.remove_mcp_client(client)
         return {"client": client, **merged}
-    if client == "cursor":
-        path = _cursor_config()
+    if client == "grok-build":
+        path = _grok_build_config()
         if dry_run:
             return {"client": client, "ok": True, "dryRun": True}
         merged = _merge_json(path, {}, remove=True)
@@ -386,7 +387,7 @@ def install_detected(*, dry_run: bool) -> dict[str, Any]:
     if not clients:
         note = (
             "No supported AI app was found, so nothing was changed. To connect one anyway, "
-            "name it: photoctl mcp install claude-code (or claude-desktop, codex, cursor)."
+            "name it: photoctl mcp install claude-code (or claude-desktop, codex, grok-build)."
         )
     return {
         "ok": all(item.get("ok") for item in results),
