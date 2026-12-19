@@ -5,6 +5,7 @@ All notable changes to PhotoCTL are recorded here. PhotoCTL uses semantic versio
 ## Unreleased
 
 - If a request gets stuck inside an Apple framework, PhotoCTL Capability Host restarts itself within 15 seconds of the request's time limit. One stuck image could block every later command until `photoctl permissions restart-host`.
+- PhotoCTL Capability Host has a new icon, the pixel bloom from PhotoCTL's Terminal banner.
 
 ## 1.0.0
 
