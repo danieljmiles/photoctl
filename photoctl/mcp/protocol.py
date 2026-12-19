@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from base64 import b64encode
 from dataclasses import dataclass, field
+from functools import cache
+from pathlib import Path
 from typing import Any
 
 from .. import VERSION
@@ -35,7 +38,29 @@ SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
 TASKS_EXTENSION = "io.modelcontextprotocol/tasks"
 TASK_METHODS = frozenset({"tasks/get", "tasks/update", "tasks/cancel"})
 
-SERVER_INFO = {"name": SERVER_NAME, "title": SERVER_TITLE, "version": VERSION}
+SERVER_INFO = {
+    "name": SERVER_NAME,
+    "title": SERVER_TITLE,
+    "version": VERSION,
+    "websiteUrl": "https://github.com/viticci/photoctl",
+}
+
+
+@cache
+def connection_server_info(version: str) -> dict[str, Any]:
+    """The server's identity for `initialize` and `server/discover`, with its
+    icon. Other results leave the icon out: it is about 10 KB.
+
+    `icons` and `websiteUrl` joined MCP in 2025-11-25. Older versions get
+    neither, because clients built for them can refuse the connection.
+    """
+
+    if version not in (MODERN_VERSION, LATEST_LEGACY_VERSION):
+        return {key: SERVER_INFO[key] for key in ("name", "title", "version")}
+    png = b64encode((Path(__file__).parent / "icon.png").read_bytes()).decode()
+    icon = {"src": f"data:image/png;base64,{png}", "mimeType": "image/png", "sizes": ["64x64"]}
+    return {**SERVER_INFO, "icons": [icon]}
+
 
 SERVER_INSTRUCTIONS = (
     "PhotoCTL exposes the user's Apple Photos library on this Mac as read-only JSON. "
@@ -106,7 +131,7 @@ HTTP = Transport(max_inline_bytes=4 * 1024 * 1024, transfers=True, remote=True)
 def server_capabilities(context: ProtocolContext, transport: Transport) -> dict[str, Any]:
     capabilities: dict[str, Any] = {
         "tools": {"listChanged": False},
-        "resources": {"listChanged": False},
+        "resources": {"subscribe": False, "listChanged": False},
         "prompts": {"listChanged": False},
     }
     if context.is_modern:

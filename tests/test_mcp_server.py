@@ -9,6 +9,7 @@ rather than inside someone's editor.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
@@ -230,8 +231,29 @@ def test_discover_answers_a_modern_client(dispatcher):
     assert result["resultType"] == "complete"
 
 
-def test_ping_answers_empty(dispatcher):
+def test_ping_answers_in_both_protocol_modes(dispatcher):
     assert dispatcher.handle(request("ping"))["result"] == {}
+    assert dispatcher.handle(modern("ping"))["result"]["resultType"] == "complete"
+
+
+def test_the_server_icon_is_sent_once_per_connection_not_per_result(dispatcher):
+    legacy = dispatcher.handle(request("initialize", {"protocolVersion": "2025-11-25"}))["result"]["serverInfo"]
+    discovered = dispatcher.handle(modern("server/discover"))["result"]["_meta"][SERVER_INFO_META]
+    assert legacy == discovered
+    prefix, _, data = legacy["icons"][0]["src"].partition(",")
+    assert prefix == "data:image/png;base64"
+    assert base64.b64decode(data).startswith(b"\x89PNG")
+    listed = dispatcher.handle(modern("tools/list"))["result"]["_meta"][SERVER_INFO_META]
+    assert listed["websiteUrl"] == legacy["websiteUrl"]
+    assert "icons" not in listed
+
+
+@pytest.mark.parametrize("version", ["2025-06-18", "2025-03-26", "2024-11-05"])
+def test_older_clients_are_not_sent_fields_their_version_lacks(dispatcher, version):
+    """The TypeScript SDK 1.18 refused the connection over `icons`."""
+
+    info = dispatcher.handle(request("initialize", {"protocolVersion": version}))["result"]["serverInfo"]
+    assert set(info) == {"name", "title", "version"}
 
 
 def test_a_notification_is_never_answered(dispatcher):

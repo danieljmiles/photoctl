@@ -28,13 +28,14 @@ from .jsonrpc import (
 )
 from .protocol import (
     BATCH_LEGACY_VERSIONS,
-    SERVER_INFO,
+    SERVER_INFO_META,
     SERVER_INSTRUCTIONS,
     STDIO,
     TASK_METHODS,
     TASKS_EXTENSION,
     ProtocolContext,
     Transport,
+    connection_server_info,
     context_for_message,
     server_capabilities,
     wrap_result,
@@ -165,7 +166,7 @@ class Dispatcher:
             return {
                 "protocolVersion": context.version,
                 "capabilities": server_capabilities(context, self.transport),
-                "serverInfo": SERVER_INFO,
+                "serverInfo": connection_server_info(context.version),
                 "instructions": SERVER_INSTRUCTIONS,
             }
         if method == "server/discover":
@@ -173,9 +174,10 @@ class Dispatcher:
                 "supportedVersions": [context.version],
                 "capabilities": server_capabilities(context, self.transport),
                 "instructions": SERVER_INSTRUCTIONS,
+                "_meta": {SERVER_INFO_META: connection_server_info(context.version)},
             }
-        if method == "ping" and not context.is_modern:
-            return {}  # 2026-07-28 has no ping.
+        if method == "ping":
+            return {}  # 2026-07-28 has no ping, but some clients still send it.
         if method == "tools/list":
             return {"tools": [spec.descriptor(files=context.files is not None) for spec in TOOLS]}
         if method == "tools/call":
