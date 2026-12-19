@@ -186,6 +186,17 @@ def test_a_file_as_the_destination_is_refused(tmp_path):
         export_asset("42", target, ["original"], request=fake_request({}))
 
 
+def test_a_destination_this_account_cannot_open_is_refused_plainly(tmp_path):
+    closed = tmp_path / "closed"
+    closed.mkdir()
+    closed.chmod(0)
+    try:
+        with pytest.raises(ExportArgumentError, match="Permission denied"):
+            export_asset("42", closed / "out", ["original"], request=fake_request({}))
+    finally:
+        closed.chmod(0o700)
+
+
 def test_a_name_the_volume_refuses_fails_that_file_and_goes_on(out, monkeypatch):
     """Too long for the volume, or a volume gone: a failed item, not a crash."""
     import photoctl.export as export_module

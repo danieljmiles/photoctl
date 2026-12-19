@@ -254,7 +254,7 @@ def _preview(args: argparse.Namespace, *, json_mode: bool) -> int:
         )
         return 2
     dest = _path(args.out)
-    if dest.exists() and dest.is_dir():
+    if os.path.isdir(dest):
         emit_error(code="invalid_argument", message="--out must be a file path, not a directory.")
         return 2
     try:

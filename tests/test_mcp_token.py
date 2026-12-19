@@ -292,3 +292,20 @@ def test_a_mount_with_a_trailing_slash_is_still_photoctls(endpoint, monkeypatch)
     assert tailscale.remove()["changed"] is True
     assert withdrawn == ["/photoctl"]
     assert "//health" not in tailscale.remote_snippets({"port": 7364})["curl"]
+
+
+def test_a_folder_this_account_cannot_open_is_skipped(tmp_path, monkeypatch):
+    """`mcp status` crashed on a Mac whose /usr/local/bin only root can open."""
+
+    closed = tmp_path / "closed"
+    closed.mkdir()
+    working = tmp_path / "tailscale"
+    working.touch()
+    monkeypatch.delenv("PHOTOCTL_TAILSCALE_PATH", raising=False)
+    monkeypatch.setattr(tailscale.shutil, "which", lambda name: None)
+    monkeypatch.setattr(tailscale, "TAILSCALE_PATHS", (closed / "tailscale", working))
+    closed.chmod(0)
+    try:
+        assert tailscale.tailscale_path() == working
+    finally:
+        closed.chmod(0o700)

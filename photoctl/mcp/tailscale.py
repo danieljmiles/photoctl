@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import time
@@ -33,24 +34,29 @@ STATUS_LIMIT = 1024 * 1024
 MCP_REMOTE_VERSION = "0.16.7"
 
 
+#: Where Tailscale installs its command, for apps started with a short PATH.
+TAILSCALE_PATHS = (
+    Path("/usr/local/bin/tailscale"),
+    Path("/opt/homebrew/bin/tailscale"),
+    Path("/Applications/Tailscale.app/Contents/MacOS/Tailscale"),
+)
+
+
 class TailnetError(RuntimeError):
     pass
 
 
 def tailscale_path() -> Path | None:
-    override = __import__("os").environ.get("PHOTOCTL_TAILSCALE_PATH")
+    override = os.environ.get("PHOTOCTL_TAILSCALE_PATH")
     if override:
         candidate = Path(override).expanduser()
         return candidate if candidate.is_file() else None
     found = shutil.which("tailscale")
     if found:
         return Path(found)
-    for candidate in (
-        Path("/usr/local/bin/tailscale"),
-        Path("/opt/homebrew/bin/tailscale"),
-        Path("/Applications/Tailscale.app/Contents/MacOS/Tailscale"),
-    ):
-        if candidate.is_file():
+    for candidate in TAILSCALE_PATHS:
+        # Path.is_file() raises for a folder this account cannot open.
+        if os.path.isfile(candidate):
             return candidate
     return None
 

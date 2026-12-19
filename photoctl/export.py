@@ -146,7 +146,7 @@ def mcp_destination(destination: str, folders: list[str]) -> str:
             "`photoctl mcp export-folders add <folder>` in Terminal."
         )
     existing = Path(resolved)
-    while not existing.exists():
+    while not os.path.exists(existing):
         existing = existing.parent
     if shutil.disk_usage(existing).free < MIN_FREE_BYTES:
         raise ExportArgumentError(f"Less than 1 GB is free on the volume that holds {resolved}. Nothing was exported.")
@@ -164,12 +164,13 @@ def _prepare(destination: Path) -> Path | None:
     """Make sure `destination` is a folder. Returns the highest folder this
     call created, or None when it created none."""
 
-    if destination.exists():
+    # os.path, because Path.exists() raises inside a folder this account cannot open.
+    if os.path.exists(destination):
         if not destination.is_dir():
             raise ExportArgumentError("--out must be a folder, not a file.")
         return None
     highest = destination
-    while not highest.parent.exists():
+    while not os.path.exists(highest.parent):
         highest = highest.parent
     try:
         destination.mkdir(parents=True)
