@@ -257,6 +257,7 @@ never request Automation permission.
 | `code: "protocol_mismatch"` | Host answered with the wrong protocol | Install a matching release when authorized; switching signing identities can reset the Photos grant |
 | `code: "authorization_denied"` | Host Photos grant denied | System Settings → Privacy & Security → Photos → PhotoCTL Capability Host |
 | `code: "authorization_not_determined"` | Grant never requested, or the prompt went unanswered for 90 seconds | `photoctl onboard` (user), then doctor. Retrying without answering the prompt just spends another 90 seconds |
+| `code: "library_unavailable"` | Photos could not open the library, for example because its drive is not connected. It does not mean the library is empty | Ask the user to connect the drive and open Photos to check that the library loads, then retry |
 | `code: "read_only"` | Write verb | Stop; PhotoCTL cannot change the library |
 | `code: "not_found"` | Unknown or half-corrupted id | Relist with `recent`, `search`, or `albums` |
 | `code: "ambiguous_album"` | An album or folder title matched more than one | Re-run with an id from `candidates`: `--album-id` for an album, `folders --id` for a folder |

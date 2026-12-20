@@ -9,6 +9,7 @@ public enum PhotoCTLError: Error, Equatable, Sendable {
     case authorizationDenied(String)
     case authorizationRestricted
     case authorizationNotDetermined
+    case libraryUnavailable
     case hostUnavailable(String)
     case hostUnhealthy(String)
     case hostTimeout(String)
@@ -44,6 +45,7 @@ public enum PhotoCTLError: Error, Equatable, Sendable {
         case .authorizationDenied: return "authorization_denied"
         case .authorizationRestricted: return "authorization_restricted"
         case .authorizationNotDetermined: return "authorization_not_determined"
+        case .libraryUnavailable: return "library_unavailable"
         case .hostUnavailable: return "capability_host_unavailable"
         case .hostUnhealthy: return "capability_host_unhealthy"
         case .hostTimeout: return "capability_host_timeout"
@@ -88,6 +90,8 @@ public enum PhotoCTLError: Error, Equatable, Sendable {
             return "Photos access is restricted on this Mac."
         case .authorizationNotDetermined:
             return "Photos access has not been requested. Run `photoctl onboard` or `photoctl permissions photos`."
+        case .libraryUnavailable:
+            return "Photos could not open your photo library. If it is on an external drive, connect the drive. Open Photos to check that the library loads, then try again."
         case .hostUnavailable(let detail):
             return "\(detail) Run `photoctl doctor --for-agent --json` and follow its fix."
         case .hostUnhealthy(let detail):

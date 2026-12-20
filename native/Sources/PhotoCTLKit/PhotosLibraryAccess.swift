@@ -50,18 +50,28 @@ public enum PhotosLibraryAccess {
         return snapshot()
     }
 
-    /// Open the library with a one-asset fetch so `status` cannot go green
-    /// on authorization alone.
+    /// Whether Photos can open the library.
+    ///
+    /// When it can't, for example because the library's drive is unplugged,
+    /// every fetch waits about 20 seconds and comes back empty, with no error.
+    /// Photos keeps one "Library" album in every library it opens, even an
+    /// empty one, so that album tells the two apart. It is checked only when
+    /// no item came back, so a library with photos is never turned away.
     public static func probeOpen() -> (opened: Bool, error: String?) {
         let options = PHFetchOptions()
         options.fetchLimit = 1
         let fetched = PhotoCTLPerformCatching {
             PHAsset.fetchAssets(with: options)
         }
-        guard fetched != nil else {
+        guard let items = fetched as? PHFetchResult<PHAsset> else {
             return (false, "Photos library fetch raised")
         }
-        return (true, nil)
+        // Not known to hold with limited access, so it is not checked there.
+        guard items.count == 0, snapshot().status == .authorized else { return (true, nil) }
+        let library = PHAssetCollection.fetchAssetCollections(
+            with: .smartAlbum, subtype: .smartAlbumUserLibrary, options: nil
+        )
+        return library.count > 0 ? (true, nil) : (false, PhotoCTLError.libraryUnavailable.message)
     }
 
     public static func requireRead() throws -> AuthorizationSnapshot {
@@ -76,6 +86,7 @@ public enum PhotosLibraryAccess {
         }
         switch current.status {
         case .authorized, .limited:
+            guard probeOpen().opened else { throw PhotoCTLError.libraryUnavailable }
             return current
         case .denied:
             throw PhotoCTLError.authorizationDenied("denied")
