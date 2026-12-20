@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 
 from . import VERSION
-from .broker import status as host_status
+from .broker import HOST_TIMEOUT_CODE, status as host_status
 from .mcp.http_transport import (
     http_agent_status,
     http_health,
@@ -21,7 +21,13 @@ def wait_for_host(*, timeout: float = 25) -> None:
         status = host_status(timeout=1)
         if status.get("available"):
             return
-        if status.get("launchAgent", {}).get("crashLoop") or time.monotonic() >= deadline:
+        crashing = status.get("launchAgent", {}).get("crashLoop")
+        if crashing or time.monotonic() >= deadline:
+            if status.get("errorCode") == HOST_TIMEOUT_CODE and not crashing:
+                raise RuntimeError(
+                    "Its background app did not answer. If your photo library is on an external drive, connect the drive. "
+                    "Open Photos to check that the library loads, then run the installer again."
+                )
             raise RuntimeError(status.get("error") or "The new Capability Host did not respond.")
         time.sleep(0.25)
 

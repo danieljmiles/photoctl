@@ -249,7 +249,7 @@ PY
     # The host was stopped to swap it out. A failed install left it stopped,
     # and every hosted read failed until the next login.
     if [[ "$result" -ne 0 && "$HOST_STOPPED" == "1" && -f "$AGENT_PATH" ]]; then
-        launchctl bootstrap "gui/$UID_NUM" "$AGENT_PATH" >/dev/null 2>&1 || true
+        launchctl bootstrap "gui/$UID_NUM" "$AGENT_PATH" >/dev/null 2>&1 && echo "The previous version is back." >&2 || true
     fi
     rm -rf -- "$BIN_STAGE" "$APP_STAGE" "$AGENT_STAGE" "$BUILD_STAGE" "$SUPPORT_STAGE"
     exit "$result"
@@ -411,7 +411,10 @@ if [[ "$CAPABILITY_SIMULATION" != "1" ]]; then
 import sys
 sys.path.insert(0, sys.argv[1])
 from photoctl.install_health import wait_for_host
-wait_for_host()
+try:
+    wait_for_host()
+except RuntimeError as error:
+    sys.exit(f"PhotoCTL was not installed. {error}")
 PYHEALTH
     HOST_STOPPED=0
 fi
@@ -438,7 +441,10 @@ if [[ "$CAPABILITY_SIMULATION" != "1" ]]; then
 import sys
 sys.path.insert(0, sys.argv[1])
 from photoctl.install_health import reload_endpoint
-reload_endpoint()
+try:
+    reload_endpoint()
+except RuntimeError as error:
+    sys.exit(str(error))
 PYHTTP
     then
         fail "PhotoCTL is installed, but its remote endpoint did not reload. If macOS asked for your Keychain password, allow it. Then run 'photoctl mcp install --client tailscale'."

@@ -11,10 +11,15 @@ def test_first_install_accepts_transport_before_photos_permission(monkeypatch):
     install_health.wait_for_host(timeout=0)
 
 
-def test_host_start_failure_reaches_the_installers_rollback(monkeypatch):
-    monkeypatch.setattr(install_health, "host_status", lambda **kw: {
-        "available": False, "error": "protocol mismatch"})
-    with pytest.raises(RuntimeError, match="protocol mismatch"):
+@pytest.mark.parametrize("status,reason", [
+    ({"error": "protocol mismatch"}, "protocol mismatch"),
+    # The usual advice, not to reinstall, is wrong once the new version is gone.
+    ({"error": "Do not reinstall.", "errorCode": "capability_host_timeout"}, "external drive.*run the installer again"),
+    ({"error": "crashed", "errorCode": "capability_host_timeout", "launchAgent": {"crashLoop": True}}, "crashed"),
+])
+def test_host_start_failure_reaches_the_installers_rollback(monkeypatch, status, reason):
+    monkeypatch.setattr(install_health, "host_status", lambda **kw: {"available": False, **status})
+    with pytest.raises(RuntimeError, match=reason):
         install_health.wait_for_host(timeout=0)
 
 

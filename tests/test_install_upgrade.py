@@ -119,6 +119,7 @@ def test_upgrade_commits_only_after_host_health_and_preserves_user_state(
     else:
         result = subprocess.run(command, capture_output=True, text=True, timeout=30)
         assert (result.returncode != 0) == bool(failure), result.stdout + result.stderr
+        assert "Traceback" not in result.stderr
     assert index.read_text() == '{"preserve":"numeric IDs"}'
     assert prefs.read_text() == '{"preserve":"preferences"}'
     # Closing the window left the new version, a stopped host, and backups that
@@ -129,6 +130,8 @@ def test_upgrade_commits_only_after_host_health_and_preserves_user_state(
         assert (old_client / "__init__.py").read_text() == 'GENERATION = "old"\n'
         assert agent.read_text() == "old agent"
         assert log.read_text().count("bootstrap ") == 2  # New attempt, then restored host.
+        if failure == "host":
+            assert "PhotoCTL was not installed. H\nThe previous version is back.\n" in result.stderr
     else:
         assert (old_client / "__init__.py").read_text() == 'GENERATION = "new"\n'
         # The launcher never writes bytecode, so the installer has to.
