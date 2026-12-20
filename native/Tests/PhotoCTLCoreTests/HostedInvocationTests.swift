@@ -237,7 +237,6 @@ struct HostedInvocationTests {
         let cases: [[String]] = [
             ["recent", "--since", "2026-09-10", "--until", "2026-09-01"],
             ["search", "IMG", "--since", "2026-09-10 12:00", "--until", "2026-09-10 11:59"],
-            ["favorites", "--days", "7", "--until", "2020-01-01"],
         ]
         for argv in cases {
             do {
@@ -249,6 +248,21 @@ struct HostedInvocationTests {
             } catch {
                 Issue.record("unexpected \(error)")
             }
+        }
+    }
+
+    /// `--days` sets both ends of the range, so whichever came last won and
+    /// the other was dropped without a word.
+    @Test(arguments: [
+        ["recent", "--days", "7", "--since", "2020-01-01"],
+        ["search", "IMG", "--since", "2020-01-01", "--days", "7"],
+        ["favorites", "--days", "7", "--until", "2026-01-01"],
+        ["duplicates", "--since", "2020-01-01", "--days", "7"],
+        ["duplicates", "--days", "7", "--until", "2026-01-01"],
+    ])
+    func daysWithAnotherDateTakenIsRefused(argv: [String]) {
+        #expect(throws: PhotoCTLError.invalidArgument("days", "use --days, or --since and --until, not both")) {
+            try HostedInvocation.parse(argv)
         }
     }
 

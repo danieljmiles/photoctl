@@ -136,6 +136,21 @@ def test_same_size_with_other_bytes_is_not_exact(tmp_path, monkeypatch, capsys):
     assert payload["exact"] == 0
 
 
+@pytest.mark.parametrize("content, reason", [(jpeg(), "sameCaptureDate"), (b"no metadata", "sameName")])
+def test_a_file_photos_gives_no_size_for_was_not_compared(tmp_path, monkeypatch, capsys, content, reason):
+    """Identical files were reported as different, and the check as complete."""
+
+    photo = tmp_path / "IMG_1.JPG"
+    photo.write_bytes(content)
+    library = Library(content)
+    library.asset["resources"][0]["fileSize"] = None
+    _, payload = run_match(library, photo, monkeypatch, capsys, "--full")
+    assert [item["reason"] for item in payload["items"]] == [reason]
+    assert "weren't checked" in payload["items"][0]["detail"]
+    assert payload["complete"] is False
+    assert "no size" in " ".join(payload["notes"])
+
+
 def test_an_old_undated_copy_is_found_with_full_and_never_called_missing_without(tmp_path, monkeypatch, capsys):
     photo = tmp_path / "IMG_1.JPG"
     photo.write_bytes(b"no metadata")

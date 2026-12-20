@@ -217,6 +217,8 @@ TRANSACTION_ACTIVE=0
 HOST_STOPPED=0
 cleanup() {
     result=$?
+    # A closing window can send HUP twice. The second must not stop the rollback.
+    trap '' HUP
     trap - EXIT INT TERM
     if [[ "$result" -ne 0 && "$TRANSACTION_ACTIVE" == "1" && -f "$JOURNAL" ]]; then
         [[ "$CAPABILITY_SIMULATION" == "1" ]] || stop_host
@@ -253,6 +255,9 @@ PY
     exit "$result"
 }
 trap cleanup EXIT
+# Closing the Terminal window. Untrapped, bash ran cleanup with status 0.
+# The window is gone by then, and Python will not start with its output there.
+trap 'exec >/dev/null 2>&1; exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 

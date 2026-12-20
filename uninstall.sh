@@ -73,7 +73,7 @@ UID_NUM="$(id -u)"
 # removed below. Left behind, it kept sending tailnet requests to this Mac's
 # port 7364 after PhotoCTL was gone. The CLI knows the mount, so it goes
 # first, while the CLI is still here.
-if [[ "$SKIP_LAUNCHSERVICES" != "1" && -x "$BIN_DIR/photoctl" ]]; then
+if [[ "$SKIP_LAUNCHSERVICES" != "1" && -f "$BIN_DIR/photoctl" && -x "$BIN_DIR/photoctl" ]]; then
     if [[ "$DRY_RUN" == "1" ]]; then
         echo "would withdraw the Tailscale mount for the MCP endpoint, if there is one"
     else
@@ -82,7 +82,7 @@ if [[ "$SKIP_LAUNCHSERVICES" != "1" && -x "$BIN_DIR/photoctl" ]]; then
         if ! REMOTE_OUTPUT="$("$BIN_DIR/photoctl" mcp uninstall tailscale 2>&1)"; then
             printf '%s\n' "$REMOTE_OUTPUT" >&2
             if "$BIN_DIR/photoctl" --version >/dev/null 2>&1; then
-                echo "Could not remove remote access. Fix the error above before uninstalling." >&2
+                echo "Nothing was uninstalled, because remote access could not be removed. Fix the error above, then run this uninstaller again." >&2
                 exit 1
             fi
             # The command itself is broken (its Python is gone, say), so no
@@ -122,7 +122,11 @@ fi
 remove_path "$AGENT_PATH"
 remove_path "$HTTP_AGENT_PATH"
 remove_path "$APP_PATH"
-remove_path "$BIN_DIR/photoctl"
+if [[ -d "$BIN_DIR/photoctl" && ! -L "$BIN_DIR/photoctl" ]]; then
+    echo "left $BIN_DIR/photoctl in place: it is a folder, not the photoctl command"
+else
+    remove_path "$BIN_DIR/photoctl"
+fi
 if [[ -L "$BIN_DIR/pctl" && "$(readlink "$BIN_DIR/pctl")" == "photoctl" ]]; then
     remove_path "$BIN_DIR/pctl"
 fi

@@ -113,7 +113,8 @@ The hardened host needs both Photos Library and Apple Events entitlements.
 The notarization script checks the signed app for both before submitting it.
 A notarization ticket alone does not prove Photos access works.
 
-The installer checks the publisher and Gatekeeper before running bundled code.
+The installer checks the publisher and Gatekeeper before running the bundled
+Python or installing files.
 It copies the verified payload without download quarantine attributes so the
 background host can start without a second Open dialog.
 

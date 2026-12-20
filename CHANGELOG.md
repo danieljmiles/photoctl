@@ -8,7 +8,7 @@ The first public release.
 
 ### Install
 
-- **Install PhotoCTL**, a signed and notarized Mac app in `PhotoCTL-arm64.dmg`. It checks the publisher and Gatekeeper approval before running anything, installs PhotoCTL in your home folder without an administrator password, and runs guided setup in Terminal: Photos access, optional selection access, AI apps, and an optional Tailscale endpoint. Python is included.
+- **Install PhotoCTL**, a signed and notarized Mac app in `PhotoCTL-arm64.dmg`. It checks the publisher and Gatekeeper approval before running the bundled Python or installing files, installs PhotoCTL in your home folder without an administrator password, and runs guided setup in Terminal: Photos access, optional selection access, AI apps, and an optional Tailscale endpoint. Python is included.
 - **Build it yourself** with `./install.sh --from-source`. It doesn't need a paid Apple developer account; without a signing identity, rebuilds can require Photos access again.
 - **PhotoCTL Capability Host**, the signed background app in `~/Applications` that holds the Photos permission and reads the library for Terminal, scripts, and AI apps. It never calls PhotoKit's write APIs and never opens the Photos database. If a request gets stuck, the app restarts itself so later commands keep working.
 - An install or upgrade that fails, including at host startup, restores the previous version. Upgrades keep permissions, numeric IDs, preferences, and remote credentials.

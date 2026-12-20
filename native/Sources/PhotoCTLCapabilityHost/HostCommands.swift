@@ -124,6 +124,7 @@ enum HostCommands {
                 let page = try decoder.decode(AssetPage.self, from: data)
                 lines = assetLines(page.items)
                 lines.append(pageLine(page))
+                if let note = page.coverage.note { lines.append(note) }
             } else {
                 lines = assetLines(try decoder.decode([AssetRow].self, from: data))
             }

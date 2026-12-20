@@ -10,6 +10,13 @@ PROFILE="$2"
 APP="$BUILD/PhotoCTL Capability Host.app"
 INSTALLER="$BUILD/Install PhotoCTL.app"
 PUBLISHER='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "4W35M4UN6R"'
+# The disk image installs with the scripts inside the app, so a build made
+# before a fix to them would ship without it.
+for script in install.sh uninstall.sh; do
+    /usr/bin/cmp -s "$(dirname "$0")/../$script" "$APP/Contents/Resources/Distribution/$script" || {
+        echo "$script in this build is not the one in the repository. Build again." >&2; exit 1
+    }
+done
 REQUIREMENT="=identifier \"net.macstories.photoctl.capability-host\" and $PUBLISHER"
 /usr/bin/codesign --verify --deep --strict -R "$REQUIREMENT" "$APP"
 /usr/bin/codesign --verify --deep --strict -R "=identifier \"net.macstories.photoctl.installer\" and $PUBLISHER" "$INSTALLER"

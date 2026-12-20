@@ -178,7 +178,7 @@ def _query_schema(
     if include_dates:
         properties["since"] = string_prop(f"Taken at or after {DATE_FORMS}.", max_length=32)
         properties["until"] = string_prop(f"Taken at or before {DATE_FORMS}.", max_length=32)
-        properties["days"] = integer_prop("Taken in the last N days.", minimum=1, maximum=3650)
+        properties["days"] = integer_prop("Taken in the last N days. Not with since or until.", minimum=1, maximum=3650)
         properties["added_since"] = string_prop("Added to the library at or after YYYY-MM-DD (macOS 26).", max_length=32)
         properties["added_until"] = string_prop("Added to the library at or before YYYY-MM-DD (macOS 26).", max_length=32)
     if include_album_and_geo:
@@ -503,7 +503,7 @@ TOOLS: list[ToolSpec] = [
                 "type": string_prop("Media type filter.", enum=["photo", "image", "video", "audio", "all"]),
                 "since": string_prop(f"Taken at or after {DATE_FORMS}.", max_length=32),
                 "until": string_prop(f"Taken at or before {DATE_FORMS}.", max_length=32),
-                "days": integer_prop("Taken in the last N days.", minimum=1, maximum=3650),
+                "days": integer_prop("Taken in the last N days. Not with since or until.", minimum=1, maximum=3650),
                 "album": string_prop("Album title.", max_length=512),
                 "album_id": string_prop("Album numeric id or Photos identifier.", max_length=512),
                 "verify": boolean_prop("Hash the originals to confirm exact copies. Reads files."),

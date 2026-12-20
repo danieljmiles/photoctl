@@ -151,9 +151,10 @@ enum ResourceExport {
             throw PhotoCTLError.exportFailed(PreviewJPEG.reason(for: error, allowNetwork: allowNetwork))
         }
         // Photos can finish without an error and without a byte. That is not
-        // a file, and an empty one must not pass for a successful export.
+        // a file, and an empty one must not pass for a successful export or
+        // for a file the asset does not have.
         guard bytes > 0 else {
-            throw PhotoCTLError.resourceUnavailable("Photos returned no data for this file.")
+            throw PhotoCTLError.exportFailed("Photos returned no data for this file.")
         }
         if let descriptor, fsync(descriptor) != 0 {
             throw PhotoCTLError.exportFailed("Could not flush the file: \(String(cString: strerror(errno))).")

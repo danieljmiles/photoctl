@@ -380,7 +380,8 @@ errors (`code: "credential_error"` on stderr); PhotoCTL never silently
 replaces them with a new token.
 
 `photoctl mcp uninstall tailscale` stops the endpoint and removes its Serve
-path. It keeps the credential for reconnection. Run `photoctl mcp status`
+path. It keeps the credential for reconnection. If Tailscale does not answer,
+it changes nothing and says to run it again. Run `photoctl mcp status`
 to check the endpoint; repair it with `photoctl mcp install --client tailscale`.
 A Tailscale problem does not require reinstalling the Photos host.
 

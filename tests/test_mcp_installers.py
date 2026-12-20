@@ -235,6 +235,29 @@ def test_with_no_app_detected_install_and_uninstall_change_nothing(home, monkeyp
     assert not (home / 'Library').exists()
 
 
+@pytest.mark.parametrize('client, command', [('codex', 'codex mcp'), ('claude-code', 'claude mcp')])
+def test_a_missing_app_command_is_a_failure_that_names_the_command(home, monkeypatch, capsys, client, command):
+    """It said "connected", or "disconnected" with the entry still there, and
+    "run the printed command" with no command printed."""
+
+    from photoctl.cli import main
+
+    monkeypatch.setattr(installers, 'which', lambda name: None)
+    assert main(['mcp', 'install', client]) == 1
+    output = capsys.readouterr().out
+    assert ': connected' not in output and f'{command} add' in output
+    assert main(['mcp', 'install', client, '--dry-run']) == 0
+
+    (home / '.claude.json').write_text('{"mcpServers":{"photoctl":{}}}')
+    (home / '.codex').mkdir()
+    (home / '.codex/config.toml').write_text('[mcp_servers.photoctl]\n')
+    capsys.readouterr()
+    assert main(['mcp', 'uninstall', client]) == 1
+    output = capsys.readouterr().out
+    assert 'disconnected' not in output and f'{command} remove' in output
+    assert main(['mcp', 'uninstall', client, '--dry-run']) == 0
+
+
 def test_an_unknown_client_is_a_usage_error_before_anything_changes(home, monkeypatch, capsys):
     from photoctl.cli import main
 

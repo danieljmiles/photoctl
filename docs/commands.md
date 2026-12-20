@@ -16,6 +16,9 @@ files outside it: `preview` replaces an existing file at `--out`, and
 
 An error is always one object: `{"status": "error", "code": "...", "message": "..."}`.
 Agents and scripts pass `--json` on every command and branch on `code`.
+Setup commands that report several steps (`onboard`, `mcp install`,
+`mcp uninstall`, `mcp token --rotate`) print their own result instead, with
+`ok: false` and exit code 1 when a step failed.
 `help` accepts `--json` too and still prints text.
 [SKILL.md](../SKILL.md#errors) lists every code and what to do about it.
 
@@ -93,7 +96,7 @@ Favorited assets. Takes the shared filters except dates and
 | `--hidden` | Only hidden assets. They are left out otherwise. |
 | `--local` | Only assets that can be shown without a download |
 | `--in-cloud` | Only assets stored in iCloud. They can be on this Mac too. |
-| `--since DATE`, `--until DATE`, `--days N` | When the asset was taken (`recent` and `search`) |
+| `--since DATE`, `--until DATE`, `--days N` | When the asset was taken (`recent` and `search`). Use `--days` alone, not with the other two |
 | `--added-since DATE`, `--added-until DATE` | When it joined the library (macOS 26; `recent` and `search`) |
 | `--sort date\|modified\|added` | Newest first by date taken (default), last change in Photos, or date added (macOS 26) |
 | `--limit N` | Rows to return, 1–500, default 25 |
@@ -137,7 +140,7 @@ the query with dates or a type.
 | `scanLimit` | 2,000 when the filters test assets one at a time; absent otherwise |
 | `stoppedBy` | `limit` (page full), `scanLimit`, `visionLimit` (100 images), `time`, or `end` |
 | `complete` | True only on the last page |
-| `through` | Sort date of the last asset read; everything newer is covered |
+| `through` | Sort date of the last asset read. A search with text reads album matches before filenames, so only `complete` says everything was covered |
 | `imagesRead`, `unreadable`, `note` | With Vision filters: images read, images that could not be read, and what to do |
 
 A cursor belongs to its filters, its command, and its library. Changed
@@ -361,13 +364,13 @@ when the date was changed in Photos. Hidden photos are never checked.
 | --- | --- | --- |
 | `exact` | `sameBytes` | The SHA-256 hashes agree. `resource` says which file: original, edited, live, or raw |
 | `possible` | `sameSize` | Same size, but the asset's file could not be read; `detail` says why |
-| `possible` | `sameCaptureDate` | Taken in the same second with other bytes: an edited, resized, or converted copy, or a neighboring shot |
+| `possible` | `sameCaptureDate` | Taken in the same second with other bytes: an edited, resized, or converted copy, or a neighboring shot. `detail` says if the bytes weren't checked |
 | `possible` | `sameName` | The file has no date, and the names agree |
 
 JSON is `{ "file", "items", "count", "exact", "compared", "complete", "notes" }`.
 `complete` is false when the file has no capture date, when more than 2,000
-assets were taken around it, or when names were checked in only part of the
-library. Finding nothing is then not proof that the photo is missing, and
+assets were taken around it, when names were checked in only part of the
+library, or when Photos gave no size for a file, so it was not compared. Finding nothing is then not proof that the photo is missing, and
 `notes` says what was left out. `--icloud` allows downloading a same-size original to compare it.
 No match exits 0.
 

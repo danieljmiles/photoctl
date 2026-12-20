@@ -69,7 +69,8 @@ Do not add, rename, or alias a command without updating this list, the
 - `--json` puts one JSON value on stdout. `help` accepts it and still
   prints text.
 - Errors go to stderr as `{"status": "...", "code": "...", "message": "..."}`,
-  with or without `--json`.
+  with or without `--json`. Setup commands that report several steps, such as
+  `onboard` and `mcp install`, print their own result with `ok: false` instead.
 - Exit 2 means the command line was wrong; exit 1 means the work failed.
 - A partial answer is always labeled partial: `coverage` on a cursor page,
   a `scan_truncated` or `images_unreadable` notice on stderr otherwise.
@@ -104,7 +105,8 @@ takes an asset accepts all three.
 ## Install
 
 - Releases are signed with Developer ID and notarized. The installer
-  checks the publisher and Gatekeeper before it runs bundled code.
+  checks the publisher and Gatekeeper before it runs the bundled Python or
+  installs files.
 - Installation never needs an administrator password.
 - An upgrade keeps the Photos permission, the ID index, preferences, and
   remote credentials, and rolls back if the new host does not answer.

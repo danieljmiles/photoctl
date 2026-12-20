@@ -11,6 +11,8 @@ cleanup() {
     rm -rf -- "$STAGE"
 }
 trap 'download_status=$?; cleanup; exit "$download_status"' EXIT
+# Closing the Terminal window. With a trap, bash waits for the installer first.
+trap 'exit 1' HUP TERM
 URL="https://github.com/viticci/photoctl/releases/latest/download/PhotoCTL-$ARCH.dmg"
 echo "Downloading the signed PhotoCTL release for ${ARCH}..."
 if ! /usr/bin/curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 "$URL" -o "$STAGE/PhotoCTL.dmg"; then

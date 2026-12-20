@@ -17,6 +17,7 @@ from .launcher import quote
 from .http_transport import (
     ensure_http_config,
     http_agent_status,
+    http_config_path,
     http_health,
     install_http_agent,
     load_http_config,
@@ -119,8 +120,17 @@ def tailscale_status() -> dict[str, Any]:
     }
 
 
-def mount_target(path: str) -> str | None:
-    payload = _bounded_json(_run(["serve", "status", "--json"], timeout=8))
+def _serve_status() -> dict | None:
+    """What Tailscale serves, or None when Tailscale did not answer."""
+
+    proc = _run(["serve", "status", "--json"], timeout=8)
+    if proc is None or proc.returncode != 0:
+        return None
+    return _bounded_json(proc)
+
+
+def mount_target(path: str, *, status: dict | None = None) -> str | None:
+    payload = status if status is not None else (_serve_status() or {})
     web = payload.get("Web")
     if not isinstance(web, dict):
         return None
@@ -197,8 +207,12 @@ def withdraw_path(*, path: str) -> None:
     if not path.startswith("/") or len(path) < 2:
         return
     result = _run(["serve", "--yes", "--https=443", f"--set-path={path}", "off"], timeout=15)
-    if result is None or result.returncode or mount_target(path) is not None:
-        raise TailnetError("Could not remove the PhotoCTL Tailscale Serve mount. Retry before uninstalling.")
+    after = _serve_status()
+    if result is None or result.returncode or after is None or mount_target(path, status=after) is not None:
+        raise TailnetError(
+            f"Could not remove {path} from Tailscale Serve, or could not check that it is gone. "
+            "Run `photoctl mcp uninstall tailscale` again."
+        )
 
 
 def _target(config: dict[str, Any]) -> str:
@@ -232,12 +246,23 @@ def install(launcher: Path, *, port: int | None = None) -> dict[str, Any]:
     config = ensure_http_config(port=port)
     config["tailscale"] = {"hostname": status["dnsName"], "ips": status["ips"], "path": MOUNT_PATH}
     save_http_config({key: value for key, value in config.items() if key != "token"})
+
+    def keep_old_port() -> None:
+        # The mount still points at the old port. With the new one saved, a
+        # retry would take that mount for another program's and refuse it.
+        if previous and previous != _target(config):
+            old_port = saved.get("port", HTTP_DEFAULT_PORT)
+            save_http_config({key: value for key, value in config.items() if key != "token"} | {"port": old_port})
+            install_http_agent(launcher)
+
     agent = install_http_agent(launcher)
     if not agent["ok"]:
+        keep_old_port()
         return {**entry, "ok": False, "error": f"Could not start the endpoint service: {agent['error']}"}
     try:
         publish_path(path=MOUNT_PATH, target=_target(config), previous=previous)
     except TailnetError as exc:
+        keep_old_port()
         return {**entry, "ok": False, "error": str(exc), "agent": agent}
     health = http_health(config)
     for _ in range(20):
@@ -262,7 +287,17 @@ def remove() -> dict[str, Any]:
     config = load_http_config()
     withdrawn = False
     if config and tailscale_path():
-        if _same_target(mount_target(MOUNT_PATH), _target(config)):
+        status = _serve_status()
+        if status is None and config.get("tailscale"):
+            # No answer is not "nothing is served": the mount may still be
+            # there, so nothing is stopped or forgotten.
+            return {
+                "client": CLIENT_ID, "ok": False, "changed": False,
+                "error": f"Tailscale did not answer, so PhotoCTL could not check whether it still serves {MOUNT_PATH}. "
+                "Nothing was changed. Open Tailscale, then run `photoctl mcp uninstall tailscale` again. "
+                f"If Tailscale is gone for good, delete {http_config_path()} first.",
+            }
+        if _same_target(mount_target(MOUNT_PATH, status=status or {}), _target(config)):
             try:
                 withdraw_path(path=MOUNT_PATH)
             except TailnetError as exc:

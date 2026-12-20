@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from . import HOST_UNAVAILABLE_FIX, PROTOCOL_VERSION, VERSION
-from .broker import HOST_TIMEOUT_CODE, CapabilityHostError, status as host_status
+from .broker import HOST_TIMEOUT_CODE, LIBRARY_NOT_FOUND_HINT, CapabilityHostError, status as host_status
 from .capability_policy import command_scope_payload
 from .jsonutil import emit_json
 from .paths import host_app_path, host_executable_path, id_index_generation_path, id_index_path
@@ -120,6 +120,7 @@ def build(*, for_agent: bool = False) -> dict[str, Any]:
         socket_fix = (
             "The host is installed and Photos authorization is unchanged. "
             "Retry the command, or `photoctl permissions restart-host` if it stays stalled. "
+            f"{LIBRARY_NOT_FOUND_HINT} "
             "Do not reinstall (re-signing can reset TCC). Do not grant Photos to Terminal."
         )
         socket_status = "fail"

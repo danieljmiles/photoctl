@@ -213,9 +213,14 @@ def build(output: Path, identity: str, cache: Path, architecture: str) -> Path:
     sign(app, signing, executable=True, entitlements=entitlements)
     installer = output / INSTALLER_NAME
     (installer / "Contents/MacOS").mkdir(parents=True)
+    # The host's icon, so Finder shows it in the disk image.
+    (installer / "Contents/Resources").mkdir()
+    for name in ("Assets.car", "PhotoCTL.icns"):
+        shutil.copy2(resources / name, installer / "Contents/Resources" / name)
     (installer / "Contents/Info.plist").write_bytes(plistlib.dumps({
         "CFBundleIdentifier": "net.macstories.photoctl.installer", "CFBundleName": "Install PhotoCTL",
         "CFBundleExecutable": "Install PhotoCTL", "CFBundlePackageType": "APPL",
+        "CFBundleIconFile": "PhotoCTL", "CFBundleIconName": "PhotoCTL",
         "CFBundleShortVersionString": version, "CFBundleVersion": version,
         "LSMinimumSystemVersion": "14.0", "LSUIElement": True,
     }))

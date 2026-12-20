@@ -597,7 +597,12 @@ def http_agent_plist(launcher: Path) -> dict[str, Any]:
         # Someone is waiting on every request. `Background` runs below all
         # other work, and a busy Mac then took a minute to answer.
         "ProcessType": "Interactive",
-        "EnvironmentVariables": {"NO_COLOR": "1", "PATH": "/usr/local/bin:/usr/bin:/bin"},
+        "EnvironmentVariables": {
+            "NO_COLOR": "1",
+            "PATH": "/usr/local/bin:/usr/bin:/bin",
+            # launchd does not pass the user's own, or XDG_CONFIG_HOME.
+            "PHOTOCTL_CONFIG_DIR": str(config_dir()),
+        },
         "StandardOutPath": str(http_agent_log_path()),
         "StandardErrorPath": str(http_agent_log_path()),
     }

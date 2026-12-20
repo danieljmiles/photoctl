@@ -354,6 +354,7 @@ public struct HostedInvocation: Sendable, Equatable {
             query.text = text.isEmpty ? nil : text
             if let text = query.text { fingerprint["text"] = "text=\(text)" }
         }
+        try refuseDaysWithDates(Set(fingerprint.keys))
         query.fingerprint = fingerprint.values.sorted().joined(separator: "\u{1F}")
         try validate(query, radiusGiven: radiusGiven)
         return query
@@ -533,8 +534,17 @@ public struct HostedInvocation: Sendable, Equatable {
         return tokens
     }
 
+    /// `--days` sets both ends of the range, so the later of the two would
+    /// silently replace the other.
+    private static func refuseDaysWithDates(_ flags: Set<String>) throws {
+        if flags.contains("--days"), !flags.isDisjoint(with: ["--since", "--until"]) {
+            throw PhotoCTLError.invalidArgument("days", "use --days, or --since and --until, not both")
+        }
+    }
+
     private static func parseDuplicates(_ args: [String]) throws -> DuplicateQuery {
         var query = DuplicateQuery()
+        var given: Set<String> = []
         var index = 0
         while index < args.count {
             let item = args[index]
@@ -583,8 +593,10 @@ public struct HostedInvocation: Sendable, Equatable {
                 }
                 query.offset = parsed
             }
+            given.insert(item)
             index += 2
         }
+        try refuseDaysWithDates(given)
         if let start = query.createdAfter, let end = query.createdBefore, start > end {
             throw PhotoCTLError.invalidArgument("date range", "--since is after --until")
         }

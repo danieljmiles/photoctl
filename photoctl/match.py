@@ -249,10 +249,10 @@ def match_file(
     notes: list[str] = []
     matches: list[dict[str, Any]] = []
     compared: set[int] = set()
-    named = 0
+    named = unsized = 0
 
     def compare(ids: list[int]) -> None:
-        nonlocal named
+        nonlocal named, unsized
         fresh = [item for item in ids if item not in compared]
         compared.update(fresh)
         for start in range(0, len(fresh), LOOKUP_BATCH):
@@ -261,6 +261,7 @@ def match_file(
                 asset = item.get("asset")
                 if not isinstance(asset, dict):
                     continue
+                unsized += _has_unknown_size(asset)
                 verdict = _compare(asset, size, digest, allow_network, export) or _weaker(asset, name, capture)
                 if verdict is None:
                     continue
@@ -300,6 +301,9 @@ def match_file(
                     f"Names were checked in {read:,} assets only. To check every asset, which can take "
                     "minutes, use --full (full: true over MCP)."
                 )
+            if unsized:
+                complete = False
+                notes.append(f"Photos gave no size for files of {unsized} asset(s), so their bytes weren't checked.")
             notes.append("Hidden photos are not checked.")
     if named > MAX_NAME_MATCHES:
         notes.append(f"{named} assets share the file's name; {MAX_NAME_MATCHES} are listed.")
@@ -387,10 +391,21 @@ def _compare(
     return unread
 
 
+def _has_unknown_size(asset: dict[str, Any]) -> bool:
+    """Whether Photos left out the size of a file, so `_compare` skipped it."""
+
+    return any(
+        resource.get("type") in ROLE_FOR_TYPE and resource.get("fileSize") is None
+        for resource in asset.get("resources") or []
+    )
+
+
 def _weaker(asset: dict[str, Any], name: str, capture: Capture | None) -> dict[str, Any] | None:
+    unchecked = "Photos gave no size for at least one of its files, so those bytes weren't checked."
     if capture is None:
         same_name = _stem(str(asset.get("originalFilename") or "")).casefold() == _stem(name).casefold()
-        return _possible("sameName", "The names agree. The bytes do not.") if same_name else None
+        detail = f"The names agree. {unchecked if _has_unknown_size(asset) else 'The bytes do not.'}"
+        return _possible("sameName", detail) if same_name else None
     try:
         taken = datetime.fromisoformat(str(asset.get("creationDate")))
         apart = abs((taken - capture.moment).total_seconds())
@@ -398,6 +413,8 @@ def _weaker(asset: dict[str, Any], name: str, capture: Capture | None) -> dict[s
         return None
     if apart > 1:
         return None
+    if _has_unknown_size(asset):
+        return _possible("sameCaptureDate", f"Taken in the same second. {unchecked}")
     return _possible(
         "sameCaptureDate",
         "Taken in the same second, but the bytes differ: an edited, resized, or converted copy, or a neighboring shot.",

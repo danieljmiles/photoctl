@@ -182,6 +182,16 @@ def test_parallel_setup_uses_one_credential(tmp_path):
     assert credentials.read(path) == tokens[0]
 
 
+def test_the_endpoint_service_reads_the_settings_folder_it_was_set_up_with(endpoint, tmp_path):
+    """launchd starts it without the user's environment. It read the default
+    folder, made its own token, and refused the one the user had copied."""
+
+    from pathlib import Path
+
+    environment = http_transport.http_agent_plist(Path("/x/photoctl"))["EnvironmentVariables"]
+    assert environment["PHOTOCTL_CONFIG_DIR"] == str(tmp_path / "config")
+
+
 def test_health_rejects_an_unrelated_service(monkeypatch):
     import io
 
@@ -193,6 +203,34 @@ def test_failed_route_removal_is_not_success(monkeypatch):
     monkeypatch.setattr(tailscale, "_run", lambda *a, **k: subprocess.CompletedProcess([], 1))
     with pytest.raises(tailscale.TailnetError, match="Could not remove"):
         tailscale.withdraw_path(path="/photoctl")
+
+
+@pytest.mark.parametrize("answers_first", [False, True])
+def test_no_answer_from_tailscale_is_not_a_disconnect(endpoint, monkeypatch, capsys, answers_first):
+    """With Tailscale quit, `uninstall` said "disconnected" and forgot the
+    route. The same when it stops answering right after the withdrawal."""
+
+    config = http_transport.ensure_http_config(port=7364)
+    config["tailscale"] = {"hostname": "mac.tailnet.ts.net", "path": "/photoctl"}
+    http_transport.save_http_config({key: value for key, value in config.items() if key != "token"})
+    mounted = {"Web": {"mac:443": {"Handlers": {"/photoctl": {"Proxy": "http://127.0.0.1:7364"}}}}}
+    replies = [json.dumps(mounted)] if answers_first else []
+
+    def run(arguments, *, timeout):
+        if "off" in arguments:
+            return subprocess.CompletedProcess(arguments, 0, "", "")
+        return subprocess.CompletedProcess(arguments, 0, replies.pop(), "") if replies else None
+
+    monkeypatch.setattr(tailscale, "tailscale_path", lambda: "/usr/local/bin/tailscale")
+    monkeypatch.setattr(tailscale, "_run", run)
+    monkeypatch.setattr(tailscale, "remove_http_agent", lambda: pytest.fail("the service was stopped"))
+    assert main(["mcp", "uninstall", "tailscale"]) == 1
+    output = capsys.readouterr().out
+    assert "disconnected" not in output
+    assert "photoctl mcp uninstall tailscale" in output
+    if not answers_first:  # With the app deleted, "Open Tailscale" is a dead end.
+        assert f"delete {http_transport.http_config_path()}" in output
+    assert http_transport.load_http_config()["tailscale"]["hostname"] == "mac.tailnet.ts.net"
 
 
 # --- the 1.0 release review ---------------------------------------------------
@@ -279,12 +317,33 @@ def test_a_new_port_moves_photoctls_own_mount(endpoint, monkeypatch, tmp_path):
     assert "already serves http://127.0.0.1:9999" in refused["error"]
 
 
+def test_a_failed_port_change_keeps_the_old_port_and_can_be_retried(endpoint, monkeypatch, tmp_path):
+    """The new port was saved first, so a retry took PhotoCTL's own old mount
+    for someone else's, and `uninstall` left it behind."""
+
+    config = http_transport.ensure_http_config(port=7364)
+    config["tailscale"] = {"hostname": "mac.tailnet.ts.net", "path": "/photoctl"}
+    http_transport.save_http_config({key: value for key, value in config.items() if key != "token"})
+    mounted = ["http://127.0.0.1:7364"]
+    _fake_tailnet(monkeypatch, mounted)
+    answering = tailscale._run
+    monkeypatch.setattr(tailscale, "_run", lambda arguments, *, timeout: None)
+
+    assert tailscale.install(tmp_path / "photoctl", port=7400)["ok"] is False
+    assert http_transport.load_http_config()["port"] == 7364
+
+    monkeypatch.setattr(tailscale, "_run", answering)
+    assert tailscale.install(tmp_path / "photoctl", port=7400)["ok"] is True
+    assert mounted == ["http://127.0.0.1:7400"]
+
+
 def test_a_mount_with_a_trailing_slash_is_still_photoctls(endpoint, monkeypatch):
     config = http_transport.ensure_http_config(port=7364)
     config["tailscale"] = {"hostname": "mac.tailnet.ts.net", "path": "/photoctl"}
     http_transport.save_http_config(config)
     monkeypatch.setattr(tailscale, "tailscale_path", lambda: "/usr/local/bin/tailscale")
-    monkeypatch.setattr(tailscale, "mount_target", lambda path: "http://127.0.0.1:7364/")
+    monkeypatch.setattr(tailscale, "_serve_status", lambda: {
+        "Web": {"mac:443": {"Handlers": {"/photoctl": {"Proxy": "http://127.0.0.1:7364/"}}}}})
     withdrawn = []
     monkeypatch.setattr(tailscale, "withdraw_path", lambda *, path: withdrawn.append(path))
     monkeypatch.setattr(tailscale, "remove_http_agent", lambda: {"removed": False})

@@ -439,8 +439,8 @@ public struct PageCoverage: Sendable, Equatable, Codable {
     public var stoppedBy: String
     /// True only when nothing is left to read.
     public var complete: Bool
-    /// The sort date of the last asset read: the walk has covered
-    /// everything newer.
+    /// The sort date of the last asset read. A text search walks in phases
+    /// (ids, albums, names), so this covers only the phase it stopped in.
     public var through: String?
     /// Images Vision read on this page.
     public var imagesRead: Int?

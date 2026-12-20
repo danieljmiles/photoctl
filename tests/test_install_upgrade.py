@@ -2,9 +2,11 @@
 
 import os
 from pathlib import Path
+import pty
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -13,6 +15,11 @@ def executable(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     path.chmod(0o755)
+
+
+#: What the doubled health step does: pass, fail, or lose its Terminal window.
+HOST_STEPS = {None: "pass", "endpoint": "pass", "host": "raise RuntimeError(chr(72))",
+              "hangup": "import time; print('WAITING', flush=True); time.sleep(20)"}
 
 
 def staged_checkout(repo_root: Path, tmp_path: Path, failure: str | None = None) -> Path:
@@ -40,13 +47,36 @@ def staged_checkout(repo_root: Path, tmp_path: Path, failure: str | None = None)
     client.mkdir()
     (client / "__init__.py").write_text('GENERATION = "new"\n')
     (client / "install_health.py").write_text(
-        f'def wait_for_host():\n    {"raise RuntimeError(chr(72))" if failure == "host" else "pass"}\n'
+        f'def wait_for_host():\n    {HOST_STEPS[failure]}\n'
         f'def reload_endpoint():\n    {"raise RuntimeError(chr(69))" if failure == "endpoint" else "pass"}\n'
     )
     return source
 
 
-@pytest.mark.parametrize("failure", ["host", "endpoint", None])
+def run_in_a_window_that_closes(command: list[str], prefix: Path) -> None:
+    """Run the installer in a real terminal and close it during the host wait.
+
+    Another process owns the terminal, as `login` does in Terminal. macOS cuts
+    the installer off from it when that process exits, which a pipe never shows.
+    """
+    owner = "import subprocess, sys; subprocess.run(sys.argv[1:])"
+    pid, window = pty.fork()
+    if pid == 0:
+        os.execv(sys.executable, [sys.executable, "-c", owner, *command])
+    output = b""
+    while b"WAITING" not in output:
+        chunk = os.read(window, 4096)
+        assert chunk, output.decode()
+        output += chunk
+    os.close(window)
+    os.waitpid(pid, 0)
+    # Removing the stage folders is the installer's last step.
+    deadline = time.monotonic() + 10
+    while list(prefix.rglob(".photoctl-*stage.*")) and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+
+@pytest.mark.parametrize("failure", ["host", "hangup", "endpoint", None])
 def test_upgrade_commits_only_after_host_health_and_preserves_user_state(
     repo_root, tmp_path, monkeypatch, failure,
 ):
@@ -76,17 +106,24 @@ def test_upgrade_commits_only_after_host_health_and_preserves_user_state(
     log = tmp_path / "launchctl.log"
     executable(fakebin / "codesign", "#!/bin/sh\nexit 0\n")
     # `print` fails once a job is gone, which is what the installer waits for.
-    executable(fakebin / "launchctl", f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\n[ "$1" != print ]\n')
+    # A shell can pass on a second HUP, which lands during the rollback.
+    second = f'[ "$1" = bootout ] && grep -q bootstrap "{log}" && kill -HUP $PPID\n' if failure == "hangup" else ""
+    executable(fakebin / "launchctl", f'#!/bin/sh\n{second}printf "%s\\n" "$*" >> "{log}"\n[ "$1" != print ]\n')
     monkeypatch.setenv("PATH", str(fakebin) + os.pathsep + os.environ["PATH"])
     monkeypatch.setenv("PHOTOCTL_CODESIGN_IDENTITY", "-")
     monkeypatch.setenv("PHOTOCTL_PYTHON", sys.executable)
     monkeypatch.delenv("PHOTOCTL_SKIP_LAUNCHSERVICES", raising=False)
-    result = subprocess.run(["bash", str(source / "install.sh"), "--from-source"],
-                            capture_output=True, text=True, timeout=30)
-    assert (result.returncode != 0) == bool(failure), result.stdout + result.stderr
+    command = ["/bin/bash", str(source / "install.sh"), "--from-source"]
+    if failure == "hangup":
+        run_in_a_window_that_closes(command, prefix)
+    else:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        assert (result.returncode != 0) == bool(failure), result.stdout + result.stderr
     assert index.read_text() == '{"preserve":"numeric IDs"}'
     assert prefs.read_text() == '{"preserve":"preferences"}'
-    if failure == "host":
+    # Closing the window left the new version, a stopped host, and backups that
+    # blocked every later install.
+    if failure in ("host", "hangup"):
         assert binary.read_text() == "#!/bin/sh\necho old\n"
         assert (old_app / "old-generation").read_text() == "old"
         assert (old_client / "__init__.py").read_text() == 'GENERATION = "old"\n'
@@ -101,6 +138,25 @@ def test_upgrade_commits_only_after_host_health_and_preserves_user_state(
         if failure:
             assert "PhotoCTL is installed, but its remote endpoint did not reload" in result.stderr
     assert not list(tmp_path.rglob("*.photoctl-transaction-backup"))
+
+
+def test_a_closed_window_keeps_the_disk_image_until_the_installer_is_done(repo_root, tmp_path):
+    """The download was cleaned up while the installer still ran from the
+    image. It could not be ejected, so it stayed mounted."""
+    log = tmp_path / "order.log"
+    installer = tmp_path / "image/PhotoCTL Capability Host.app/Contents/Resources/Distribution/install.sh"
+    executable(installer, f'kill -HUP $PPID\nsleep 1\necho "installer done" >> "{log}"\nexit 129\n')
+    fakebin = tmp_path / "fakebin"
+    for tool in ("curl", "codesign", "spctl"):
+        executable(fakebin / tool, "#!/bin/sh\nexit 0\n")
+    executable(fakebin / "hdiutil", f'#!/bin/sh\n[ "$1" = attach ] && exec cp -R "{tmp_path}/image/" "$6"\necho "$1" >> "{log}"\n')
+    script = (repo_root / "scripts/download_release.sh").read_text()
+    for tool in ("/usr/bin/curl", "/usr/bin/codesign", "/usr/sbin/spctl", "/usr/bin/hdiutil"):
+        script = script.replace(tool, f'"{fakebin}/{Path(tool).name}"')
+    result = subprocess.run(["/bin/bash", "-c", script], capture_output=True, text=True, timeout=30,
+                            env=os.environ | {"TMPDIR": str(tmp_path)})
+    assert log.read_text().splitlines() == ["installer done", "detach"], result.stderr
+    assert result.returncode != 0
 
 
 @pytest.mark.parametrize("arguments", [[], ["--from-source"]])
@@ -214,7 +270,35 @@ def test_uninstall_shows_why_remote_access_could_not_be_removed(repo_root, tmp_p
     result = uninstall(repo_root, tmp_path)
     assert result.returncode == 1
     assert "the serve mount is locked" in result.stderr
+    assert "Nothing was uninstalled" in result.stderr
     assert client.exists()
+
+
+def test_uninstall_keeps_a_folder_at_the_launcher_path(repo_root, tmp_path):
+    """The installer refuses a checkout cloned into ~/bin. Running the
+    uninstaller from that checkout then deleted it."""
+    work = tmp_path / "prefix/bin/photoctl/notes.txt"
+    work.parent.mkdir(parents=True)
+    work.write_text("uncommitted work")
+    result = uninstall(repo_root, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert work.exists(), "the uninstaller deleted the folder"
+    assert result.stderr == ""  # It tried to run the folder, then said photoctl was broken.
+
+
+@pytest.mark.parametrize("name", ["install.sh", "uninstall.sh"])
+def test_a_release_with_an_old_install_script_is_not_notarized(repo_root, tmp_path, name):
+    """The 1.0.0 fixes to these scripts reach a download only in a new build."""
+    packaged = tmp_path / "build/PhotoCTL Capability Host.app/Contents/Resources/Distribution"
+    packaged.mkdir(parents=True)
+    for script in ("install.sh", "uninstall.sh"):
+        shutil.copy2(repo_root / script, packaged / script)
+    with (packaged / name).open("a") as handle:
+        handle.write("# an older copy\n")
+    result = subprocess.run(["bash", str(repo_root / "scripts/notarize_distribution.sh"), str(tmp_path / "build"), "--asc"],
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 1
+    assert f"{name} in this build is not the one in the repository" in result.stderr
 
 
 def test_uninstall_finishes_when_the_command_itself_cannot_run(repo_root, tmp_path):

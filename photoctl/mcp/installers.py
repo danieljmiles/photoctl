@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -222,6 +223,15 @@ def configured_ids() -> list[str]:
     return found
 
 
+def _missing_command(entry: dict[str, Any], name: str, argv: list[str], dry_run: bool) -> dict[str, Any]:
+    """An app named by the user whose own command is needed and not found."""
+
+    message = f"The {name} command was not found, so nothing was changed. Once it works in Terminal, run: {shlex.join(argv)}"
+    if dry_run:
+        return {**entry, "ok": True, "dryRun": True, "note": message}
+    return {**entry, "ok": False, "error": message}
+
+
 def install_client(client: str, *, dry_run: bool = False, port: int | None = None) -> dict[str, Any]:
     launcher = launcher_mod.launcher_path()
     entry: dict[str, Any] = {"client": client, "command": str(launcher), "ok": False}
@@ -248,12 +258,10 @@ def install_client(client: str, *, dry_run: bool = False, port: int | None = Non
             preferences.add_mcp_client(client)
             return entry
         argv = launcher_mod.claude_add_argv(launcher)
-        entry["printCommand"] = " ".join(argv)
+        entry["printCommand"] = shlex.join(argv)
         claude = which("claude")
         if not claude:
-            entry["ok"] = True
-            entry["note"] = "The claude CLI is not on PATH. Run the printed command after installing Claude Code."
-            return entry
+            return _missing_command(entry, "claude", argv, dry_run)
         argv[0] = claude
         if dry_run:
             return {**entry, "ok": True, "dryRun": True}
@@ -272,12 +280,10 @@ def install_client(client: str, *, dry_run: bool = False, port: int | None = Non
         return entry
     if client == "codex":
         argv = launcher_mod.codex_add_argv(launcher)
-        entry["printCommand"] = " ".join(argv)
+        entry["printCommand"] = shlex.join(argv)
         codex = which("codex")
         if not codex:
-            entry["ok"] = True
-            entry["note"] = "The codex CLI is not on PATH. Run the printed command after installing Codex."
-            return entry
+            return _missing_command(entry, "codex", argv, dry_run)
         argv[0] = codex
         if dry_run:
             return {**entry, "ok": True, "dryRun": True}
@@ -329,7 +335,7 @@ def uninstall_client(client: str, *, dry_run: bool = False) -> dict[str, Any]:
                     "note": "Claude Code has no user-level PhotoCTL connection, so nothing was removed."}
         claude = which("claude")
         if not claude:
-            return {"client": client, "ok": True, "note": "claude CLI not found"}
+            return _missing_command({"client": client}, "claude", launcher_mod.claude_remove_argv(), dry_run)
         if dry_run:
             return {"client": client, "ok": True, "dryRun": True}
         result = _run([claude, *launcher_mod.claude_remove_argv()[1:]])
@@ -346,8 +352,10 @@ def uninstall_client(client: str, *, dry_run: bool = False) -> dict[str, Any]:
             return {"client": client, "ok": True, "changed": False,
                     "note": "Codex has no PhotoCTL connection, so nothing was removed."}
         codex = which("codex")
-        if not codex or dry_run:
-            return {"client": client, "ok": True, "dryRun": dry_run}
+        if not codex:
+            return _missing_command({"client": client}, "codex", ["codex", "mcp", "remove", SERVER_NAME], dry_run)
+        if dry_run:
+            return {"client": client, "ok": True, "dryRun": True}
         result = _run([codex, "mcp", "remove", SERVER_NAME])
         if result.returncode == 0:
             preferences.remove_mcp_client(client)

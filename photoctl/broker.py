@@ -46,6 +46,12 @@ MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 HOST_UNAVAILABLE_CODE = "capability_host_unavailable"
 HOST_UNHEALTHY_CODE = "capability_host_unhealthy"
 HOST_TIMEOUT_CODE = "capability_host_timeout"
+#: PhotoKit waits without an error when the library is not there, so a timeout
+#: is all PhotoCTL sees.
+LIBRARY_NOT_FOUND_HINT = (
+    "If it keeps timing out, open Photos to check that your library loads. "
+    "If the library is on an external drive, connect the drive first."
+)
 PROTOCOL_MISMATCH_MESSAGE = (
     f"Capability Host protocol mismatch. Reinstall PhotoCTL, then {HOST_UNAVAILABLE_FIX}."
 )
@@ -83,7 +89,7 @@ class HostTimeout(CapabilityHostError):
                 "request is stuck, the host restarts itself about 15 seconds after "
                 "that request's time limit. Retry then, or "
                 "`photoctl permissions restart-host` if it stays stalled. "
-                "Do not reinstall."
+                f"{LIBRARY_NOT_FOUND_HINT} Do not reinstall."
             ),
             code=HOST_TIMEOUT_CODE,
         )

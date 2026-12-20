@@ -15,7 +15,7 @@ import re
 import pytest
 
 from photoctl import PROTOCOL_VERSION, VERSION
-from photoctl.broker import HOST_TIMEOUT_CODE, CapabilityHostError
+from photoctl.broker import HOST_TIMEOUT_CODE, CapabilityHostError, HostTimeout
 from photoctl.doctor import build, capabilities, run_capabilities, run_doctor
 
 
@@ -157,6 +157,14 @@ def test_a_busy_host_is_never_a_reason_to_reinstall(report):
     assert "timed out" in check(payload, "photos_authorization")["detail"]
     assert "Grant Photos" not in check(payload, "photos_authorization")["fix"]
     assert check(payload, "capability_host_protocol")["status"] == "warn"
+
+
+def test_a_timeout_mentions_a_library_photos_cannot_open(report):
+    """With the library's drive unplugged, PhotoKit never answers. Retrying and
+    restarting, the only advice given, never helped."""
+    payload = report({"available": False, "installed": True, "errorCode": HOST_TIMEOUT_CODE})
+    assert "external drive" in check(payload, "capability_host_socket")["fix"]
+    assert "external drive" in str(HostTimeout())
 
 
 def test_a_protocol_mismatch_is_the_one_case_that_wants_a_reinstall(report):
