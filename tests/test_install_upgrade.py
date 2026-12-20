@@ -103,6 +103,27 @@ def test_upgrade_commits_only_after_host_health_and_preserves_user_state(
     assert not list(tmp_path.rglob("*.photoctl-transaction-backup"))
 
 
+@pytest.mark.parametrize("arguments", [[], ["--from-source"]])
+def test_a_folder_at_the_launcher_path_is_refused_and_kept(repo_root, tmp_path, monkeypatch, arguments):
+    """A checkout cloned into ~/bin sits where the launcher goes. Installing
+    deleted it. With no option, the refusal has to come before the download."""
+    source = staged_checkout(repo_root, tmp_path)
+    work = tmp_path / "prefix/bin/photoctl/notes.txt"
+    work.parent.mkdir(parents=True)
+    work.write_text("uncommitted work")
+    fakebin = tmp_path / "fakebin"
+    executable(fakebin / "codesign", "#!/bin/sh\nexit 0\n")
+    executable(fakebin / "launchctl", '#!/bin/sh\n[ "$1" != print ]\n')
+    monkeypatch.setenv("PATH", str(fakebin) + os.pathsep + os.environ["PATH"])
+    monkeypatch.setenv("PHOTOCTL_CODESIGN_IDENTITY", "-")
+    monkeypatch.setenv("PHOTOCTL_PYTHON", sys.executable)
+    result = subprocess.run(["bash", str(source / "install.sh"), *arguments],
+                            capture_output=True, text=True, timeout=30)
+    assert work.exists(), "the installer deleted the folder"
+    assert result.returncode != 0
+    assert "is a folder" in result.stderr
+
+
 def test_a_signing_marker_this_mac_cannot_use_is_ignored(repo_root, tmp_path, monkeypatch):
     """A release install records the publisher's Developer ID in the marker.
 

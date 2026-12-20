@@ -46,6 +46,13 @@ while [[ $# -gt 0 ]]; do
 done
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PREFIX="${PREFIX:-$HOME}"
+BIN_DIR="${PHOTOCTL_BIN_DIR:-$PREFIX/bin}"
+# The launcher replaces whatever is at this path, and a folder there (a
+# checkout cloned into ~/bin, say) would be deleted with everything in it.
+if [[ -d "$BIN_DIR/photoctl" && ! -L "$BIN_DIR/photoctl" ]]; then
+    echo "ERROR: $BIN_DIR/photoctl is a folder, and installing would delete it. Move it somewhere else, then run the installer again." >&2; exit 1
+fi
 if [[ "$FROM_SOURCE" == "1" && -n "$PREBUILT" ]]; then
     echo "Choose --from-source or --prebuilt, not both." >&2; exit 2
 fi
@@ -55,8 +62,6 @@ if [[ "$FROM_SOURCE" != "1" && -z "$PREBUILT" ]]; then
     [[ "$DRY_RUN" != "1" ]] || DOWNLOAD_ARGS+=(--dry-run)
     exec /bin/bash "$SCRIPT_DIR/scripts/download_release.sh" ${DOWNLOAD_ARGS[@]+"${DOWNLOAD_ARGS[@]}"}
 fi
-PREFIX="${PREFIX:-$HOME}"
-BIN_DIR="${PHOTOCTL_BIN_DIR:-$PREFIX/bin}"
 APP_DIR="${PHOTOCTL_APP_DIR:-$PREFIX/Applications}"
 LAUNCH_AGENT_DIR="${PHOTOCTL_LAUNCH_AGENT_DIR:-$PREFIX/Library/LaunchAgents}"
 SUPPORT_DIR="${PHOTOCTL_SUPPORT_DIR:-$PREFIX/Library/Application Support/PhotoCTL}"

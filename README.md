@@ -63,7 +63,7 @@ Every photo, video, and album has a short numeric `id` (`42` above is an example
 
 A few things worth knowing:
 
-- **Search finds what PhotoKit exposes.** That means filenames, album titles, and, on macOS 27, the captions and keywords you've written in Photos. Photos' own text recognition and scene detection aren't available to other apps, so `--text-in-image` and `--label` run Apple's Vision framework on your Mac instead, up to 100 images at a time.
+- **Search finds what PhotoKit exposes.** That means filenames, album titles, and, on macOS 27, the captions and keywords you've written in Photos. Photos' own text recognition and scene detection aren't available to other apps, so `--text-in-image` and `--label` run Apple's Vision framework on your Mac instead, up to 100 images at a time. In Terminal, pages you get with `--cursor` don't mention images PhotoCTL couldn't read because they're only in iCloud. If a photo you expected is missing, run the search again with `--icloud`, or add `--json` and check `coverage.unreadable`.
 - **Big libraries are paged, not truncated.** Start with `--cursor start` and pass back each `nextCursor` until there isn't one. Without a cursor, one call returns at most 500 results, and PhotoCTL tells you when it stopped early.
 - **Nothing is downloaded from iCloud unless you say so.** Add `--icloud` to fetch an original that isn't on your Mac.
 - **`match` checks a file without importing it.** It compares the file's bytes and capture date with your library, so you can tell an exact copy from a resized one before you clean up a folder of downloads. Files without a capture date, like images saved from the web, need `--full`, which checks every file name in your library.
