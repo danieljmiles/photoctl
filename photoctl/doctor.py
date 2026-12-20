@@ -454,6 +454,17 @@ def _id_index_status() -> dict[str, Any]:
             generation = int(generation_path.read_text(encoding="utf-8").strip())
         except (OSError, ValueError):
             generation = None
+    if not path.is_file() and not generation_path.exists():
+        # The host writes both files with the first id, so this is a new install.
+        return {
+            "status": "ok",
+            "path": str(path),
+            "exists": False,
+            "readable": False,
+            "generation": None,
+            "detail": "created on the first read",
+            "fix": None,
+        }
     if not path.is_file():
         return {
             "status": "warn",

@@ -291,7 +291,16 @@ def test_a_running_agent_reports_its_pid(report):
 # --- the id index ---------------------------------------------------------
 
 
-def test_a_missing_id_index_warns_that_ids_will_move(report):
+def test_a_new_install_has_no_id_index_yet(report):
+    """It warned about deleting a file that had never been there."""
+    index = check(report(), "id_index")
+    assert index["status"] == "ok"
+    assert "fix" not in index
+
+
+def test_a_missing_id_index_warns_that_ids_will_move(report, isolated_support_dir):
+    # The host writes this file next to the index, so here the index was deleted.
+    (isolated_support_dir / "id-index.generation").write_text("1", encoding="utf-8")
     index = check(report(), "id_index")
     assert index["status"] == "warn"
     assert "rematerialize" in index["detail"]
@@ -468,11 +477,7 @@ def test_the_agent_note_counts_the_rest(report):
     assert "more fail(s)" in note
 
 
-def test_a_clean_report_points_at_effective_access(report, isolated_support_dir):
-    # A first-generation index is part of a clean install; without it the
-    # id_index check warns and the note leads with that instead.
-    write_index(isolated_support_dir)
-    (isolated_support_dir / "id-index.generation").write_text("1", encoding="utf-8")
+def test_a_clean_report_points_at_effective_access(report):
     assert "access.effective" in report(for_agent=True)["agent_note"]
 
 
