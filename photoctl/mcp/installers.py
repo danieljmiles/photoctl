@@ -196,8 +196,9 @@ def _claude_code_has_server(*, user_only: bool = False) -> bool:
 
 
 def _codex_has_server() -> bool:
+    directory = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     try:
-        text = (Path.home() / ".codex" / "config.toml").read_text(encoding="utf-8")
+        text = (directory / "config.toml").read_text(encoding="utf-8")
     except OSError:
         return False
     pattern = r"^\s*\[mcp_servers\." + re.escape(SERVER_NAME) + r"\]"

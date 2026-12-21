@@ -103,7 +103,7 @@ Favorited assets. Takes the shared filters except dates and
 | `--offset N`, `--cursor CURSOR` | Paging; see below |
 
 Dates are `YYYY-MM-DD` or `YYYY-MM-DD HH:MM` in this Mac's time zone, or
-an ISO-8601 stamp with its own offset. `--until` covers the whole day it
+an ISO-8601 stamp with its own offset. `--until` covers the whole day or second it
 names. A date the calendar does not have, or a `--since` after `--until`,
 fails with `invalid_argument`.
 

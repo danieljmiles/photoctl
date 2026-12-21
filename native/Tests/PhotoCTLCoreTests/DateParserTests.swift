@@ -65,6 +65,16 @@ struct DateParserTests {
         #expect(interval.end > end)
     }
 
+    /// Rows print whole seconds, so `--until` with a photo's own printed time
+    /// missed that photo.
+    @Test func untilCoversTheWholeSecondARowPrints() throws {
+        let taken = Date(timeIntervalSince1970: 1_790_000_000.5)
+        let printed = try #require(DateParser.isoString(taken))
+        #expect(try DateParser.parse(printed, bound: .end) > taken)
+        #expect(try DateParser.parse(printed, bound: .start) < taken)
+        #expect(try DateParser.parse("2026-09-19T10:00:00.250Z", bound: .end) == DateParser.parse("2026-09-19T10:00:00.250Z", bound: .start))
+    }
+
     @Test(arguments: impossibleDays)
     func daysThatDoNotExistAreRefusedOnBothBounds(_ text: String) {
         for bound in [DateParser.Bound.start, .end] {

@@ -24,6 +24,7 @@ def home(tmp_path, monkeypatch):
     path.mkdir()
     monkeypatch.setenv("HOME", str(path))
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
     return path
 
 
@@ -125,6 +126,14 @@ def test_status_reads_each_clients_own_config(home, monkeypatch):
     assert clients["codex"]["configured"] is True
     assert clients["grok-build"]["configured"] is True
     assert clients["claude-desktop"]["configured"] is False
+
+
+def test_codex_is_found_in_the_folder_codex_home_names(home, monkeypatch):
+    """`codex mcp add` writes there, so status said "not connected" and uninstall left the entry."""
+    monkeypatch.setenv("CODEX_HOME", str(home / "work"))
+    (home / "work").mkdir()
+    (home / "work" / "config.toml").write_text("[mcp_servers.photoctl]\n", encoding="utf-8")
+    assert "codex" in installers.configured_ids()
 
 
 def test_a_commented_out_codex_table_is_not_a_configuration(home):

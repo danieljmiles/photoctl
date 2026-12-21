@@ -13,7 +13,10 @@ public enum DateParser {
         }
         if let date = try parseDay(text, bound: bound) { return date }
         if let date = try parseDayTime(text) { return date }
-        if let date = try parseISO(text) { return date }
+        if let date = try parseISO(text) {
+            // Rows print whole seconds, so `--until` covers the second it names, as it does a day.
+            return bound == .end && !text.contains(".") ? date.addingTimeInterval(0.999) : date
+        }
         throw PhotoCTLError.invalidArgument(
             "date",
             "use YYYY-MM-DD, YYYY-MM-DD HH:MM, or ISO-8601"
