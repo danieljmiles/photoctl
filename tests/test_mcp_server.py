@@ -406,6 +406,14 @@ def test_a_string_argument_rejects_a_nul_byte():
         validate_arguments(schema, {"q": "a\x00b"})
 
 
+def test_a_numeric_id_works_where_a_string_is_expected():
+    """Rows give `id` as a number, and clients pass it back as one."""
+    schema = {"properties": {"id": {"type": "string"}, "ids": {"type": "array", "items": {"type": "string"}}}}
+    assert validate_arguments(schema, {"id": 6252, "ids": [6252, "A/L0/001"]}) == {"id": "6252", "ids": ["6252", "A/L0/001"]}
+    with pytest.raises(JsonRpcError):
+        validate_arguments(schema, {"id": True})
+
+
 def test_a_string_argument_respects_its_length():
     schema = {"properties": {"q": {"type": "string", "maxLength": 3}}}
     assert validate_arguments(schema, {"q": "abc"}) == {"q": "abc"}
@@ -470,7 +478,7 @@ def test_an_array_argument_validates_every_item():
     schema = {"properties": {"args": {"type": "array", "items": {"type": "string"}, "maxItems": 2}}}
     assert validate_arguments(schema, {"args": ["a", "b"]}) == {"args": ["a", "b"]}
     with pytest.raises(JsonRpcError):
-        validate_arguments(schema, {"args": ["a", 1]})
+        validate_arguments(schema, {"args": ["a", None]})
     with pytest.raises(JsonRpcError):
         validate_arguments(schema, {"args": ["a", "b", "c"]})
     with pytest.raises(JsonRpcError):

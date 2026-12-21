@@ -351,4 +351,12 @@ struct PagingTests {
         let page = try page(["search", "--label", "ice cream", "--cursor", "start", "--limit", "5"], in: library)
         #expect(page.items.map(\.id) == [1])
     }
+
+    /// `--label sunset` read every image and answered 0 rows, complete: Vision calls it `sunset_sunrise`.
+    @Test(arguments: [("sunset", "Close ones: sun, sunset_sunrise."), ("Dogs", "Close ones: dog, prairie_dog."), ("person", "such as people, animal, food, or document.")])
+    func aLabelVisionDoesNotHaveIsRefused(label: String, hint: String) throws {
+        let error = try #require(throws: PhotoCTLError.self) { try page(["search", "--label", label], in: library()) }
+        #expect(error.code == "invalid_argument")
+        #expect(error.message.hasSuffix(hint))
+    }
 }

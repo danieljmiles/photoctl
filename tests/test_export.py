@@ -11,6 +11,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import signal
+import subprocess
+import sys
 
 import pytest
 
@@ -177,6 +180,27 @@ def test_an_interrupted_export_leaves_nothing(tmp_path):
     with pytest.raises(KeyboardInterrupt):
         export_asset("42", folder, ["original"], request=interrupted)
     assert not folder.exists()
+
+
+@pytest.mark.parametrize("name, code", [("SIGINT", -signal.SIGINT), ("SIGHUP", 129), ("SIGTERM", 143)])
+def test_ctrl_c_or_a_closed_window_ends_an_export_quietly_and_leaves_nothing(tmp_path, repo_root, name, code):
+    """Ctrl-C printed a traceback, and closing the window left the .partial file."""
+
+    script = f"""
+import functools, os, signal, time
+import photoctl.export as export
+from photoctl.cli import main
+def interrupted(token, role, descriptor, **_):
+    os.write(descriptor, b"partial")
+    os.kill(os.getpid(), signal.{name})
+    time.sleep(30)
+export.export_asset = functools.partial(export.export_asset, request=interrupted)
+signal.signal(signal.SIGINT, signal.default_int_handler)  # a background shell ignores Ctrl-C
+raise SystemExit(main(["export", "42", "--out", {str(tmp_path / "new")!r}]))
+"""
+    done = subprocess.run([sys.executable, "-c", script], cwd=repo_root, capture_output=True, text=True, timeout=60)
+    assert (done.returncode, done.stdout, done.stderr) == (code, "", "")
+    assert not (tmp_path / "new").exists()
 
 
 def test_a_file_as_the_destination_is_refused(tmp_path):

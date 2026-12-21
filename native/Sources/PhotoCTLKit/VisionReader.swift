@@ -44,6 +44,25 @@ public enum VisionReader {
         SearchText.normalize(label.replacingOccurrences(of: "_", with: " "))
     }
 
+    /// Refuses a label Vision never gives. The search would read every image
+    /// and answer none, as if the library had no such photo.
+    static func requireKnownLabel(_ label: String) throws {
+        let known = (try? VNClassifyImageRequest().supportedIdentifiers()) ?? []
+        let target = normalizeLabel(label)
+        // Without Vision's list there is nothing to check against.
+        if known.isEmpty || known.contains(where: { normalizeLabel($0) == target }) { return }
+        // Close: a word of one starts with a word of the other, so `dogs` finds `dog`.
+        let words = target.components(separatedBy: " ").filter { $0.count > 2 }
+        let close = known.filter { name in
+            normalizeLabel(name).components(separatedBy: " ").contains { part in
+                part.count > 2 && words.contains { $0.hasPrefix(part) || part.hasPrefix($0) }
+            }
+        }.sorted { ($0.count, $0) < ($1.count, $1) }.prefix(5)
+        throw PhotoCTLError.invalidArgument("label", "Vision has no label \"\(label)\". " + (close.isEmpty
+            ? "Try a general word, such as people, animal, food, or document"
+            : "Close ones: \(close.joined(separator: ", "))"))
+    }
+
     /// Nil when there was no image to read: the original is only in iCloud
     /// and the network was not allowed, or Photos gave nothing back. Such an
     /// asset is unreadable, not a miss.

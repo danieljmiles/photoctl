@@ -136,8 +136,9 @@ def prepare_runtime(runtime: Path, client: Path) -> None:
         else:
             path.unlink(missing_ok=True)
     python = runtime / "bin/python3.13"
+    # `-s` keeps the build folder's path out of the caches.
     run(python, "-B", "-I", "-S", "-m", "compileall", "-q", "--invalidation-mode", "checked-hash",
-        runtime / "lib/python3.13", stdout=subprocess.DEVNULL)
+        "-s", runtime / "lib", runtime / "lib/python3.13", stdout=subprocess.DEVNULL)
     # A missing module would otherwise surface on a user's Mac, as a traceback.
     modules = sorted(
         ".".join(path.relative_to(client.parent).with_suffix("").parts).removesuffix(".__init__")
@@ -197,7 +198,8 @@ def build(output: Path, identity: str, cache: Path, architecture: str) -> Path:
         "format": 1, "version": version, "architecture": architecture,
         "pythonVersion": runtime_config["version"], "teamID": "4W35M4UN6R",
     }, sort_keys=True) + "\n")
-    run("swift", "build", "--package-path", ROOT / "native", "-c", "release",
+    # `-S` leaves out the debug map, which names every source file by its path here.
+    run("swift", "build", "--package-path", ROOT / "native", "-c", "release", "-Xlinker", "-S",
         "--arch", architecture, "--product", "PhotoCTLCapabilityHost")
     result = run("swift", "build", "--package-path", ROOT / "native", "-c", "release",
                  "--arch", architecture, "--show-bin-path", capture_output=True, text=True)

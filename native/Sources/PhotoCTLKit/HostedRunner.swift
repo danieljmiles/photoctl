@@ -35,6 +35,7 @@ public enum HostedRunner {
         case .recent(let query):
             return try assets(query, verb: "recent", iCloud: invocation.iCloud, library: library)
         case .search(let query):
+            if let label = query.label { try VisionReader.requireKnownLabel(label) }
             return try assets(query, verb: "search", iCloud: invocation.iCloud, library: library)
         case .info(let token):
             return HostedOutput(payload: try JSONCoding.encode(try library.info(token: token)))

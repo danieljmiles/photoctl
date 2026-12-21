@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import sys
+import threading
 from pathlib import Path
 from typing import Sequence
 
@@ -311,6 +313,22 @@ def _replace_file(dest, data: bytes) -> None:
         raise
 
 
+def _exit_on_hangup() -> None:
+    """Let an export remove its partial file when the Terminal window closes
+    or `kill` ends it. Python would otherwise stop at once, cleanup included."""
+
+    def leave(number: int, _frame: object) -> None:
+        # A shell can send the same signal twice; the second must not stop the cleanup.
+        signal.signal(number, signal.SIG_IGN)
+        raise SystemExit(128 + number)
+
+    # The MCP server exports from a worker thread, where Python takes no handlers.
+    if threading.current_thread() is threading.main_thread():
+        for number in (signal.SIGHUP, signal.SIGTERM):
+            if signal.getsignal(number) == signal.SIG_DFL:  # `nohup` ignores SIGHUP; keep that
+                signal.signal(number, leave)
+
+
 def _export(args: argparse.Namespace, *, json_mode: bool) -> int:
     from .export import (
         DEFAULT_TIMEOUT,
@@ -325,6 +343,7 @@ def _export(args: argparse.Namespace, *, json_mode: bool) -> int:
     if timeout < 10 or timeout > MAX_TIMEOUT:
         emit_error(code="invalid_argument", message=f"Invalid timeout: expected 10...{MAX_TIMEOUT}.")
         return 2
+    _exit_on_hangup()
     try:
         roles, optional = parse_roles(args.resources)
         payload = export_asset(
@@ -461,12 +480,15 @@ def _permissions(action: str, *, json_mode: bool) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run one command. A reader that goes away early ends it quietly.
+    """Run one command. Ctrl-C, or a reader that goes away early, ends it quietly.
 
     `photoctl recent --json | head -1` closes the pipe while output is still
     being written. Python's own recipe applies: point stdout at devnull, so
     the flush at exit cannot fail a second time, and exit 1 without a
     traceback.
+
+    Ctrl-C ends the process by the signal itself. The shell reports 130, and
+    a script's loop around photoctl stops too, which a plain exit 130 does not do.
     """
 
     try:
@@ -480,6 +502,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (AttributeError, OSError, ValueError):
             pass
         return 1
+    except KeyboardInterrupt:
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGINT)
+        return 130
 
 
 def _main(argv: Sequence[str] | None) -> int:

@@ -70,7 +70,7 @@ Search-only filters:
 | `--near LAT,LON` | Assets taken within `--radius-km` (default 1, from 0.001 to 1000) of a point |
 | `--keyword WORD` | An exact keyword, any case (macOS 27) |
 | `--text-in-image TEXT` | Text that Vision reads in the image, on this Mac |
-| `--label NAME` | A label Vision's classifier gives the image, such as `dog`, `beach`, or `document` |
+| `--label NAME` | A label Vision's classifier gives the image, such as `dog`, `beach`, or `document`. A label it doesn't have fails with `invalid_argument` and names close ones. |
 
 Vision is not Photos' own index, which other apps cannot read. PhotoCTL
 reads each image itself, at most 100 per call, so use these two filters

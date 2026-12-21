@@ -104,6 +104,8 @@ def _validate_value(name: str, spec: dict[str, Any], value: Any) -> Any:
         spec = spec["anyOf"][0]
     expected = spec.get("type")
     if expected == "string":
+        if isinstance(value, int) and not isinstance(value, bool):
+            value = str(value)  # rows give `id` as a number
         if not isinstance(value, str):
             raise JsonRpcError(INVALID_PARAMS, f"Argument {name} must be a string")
         if "\x00" in value:
