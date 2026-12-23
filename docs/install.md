@@ -55,7 +55,7 @@ comes with your Mac. Open a new Terminal window to use the change.
 | --- | --- |
 | zsh, the default | `~/.zprofile`, or `.zprofile` in `$ZDOTDIR` |
 | bash | The first of `~/.bash_profile`, `~/.bash_login`, and `~/.profile` that exists, or a new `~/.bash_profile` |
-| fish | `~/.config/fish/conf.d/photoctl.fish`, with `fish_add_path --path --append "$HOME/bin"` |
+| fish | `fish/conf.d/photoctl.fish` in `~/.config` or `$XDG_CONFIG_HOME`, with `fish_add_path --path --append "$HOME/bin"` |
 | Others | `~/.profile` |
 
 If `photoctl` is still "command not found", run the installer again and

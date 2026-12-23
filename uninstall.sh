@@ -146,23 +146,24 @@ if [[ "$DRY_RUN" == "1" ]]; then
     OTHER_COMMANDS="$(grep -vE '/(photoctl|pctl|photos|\.photoctl-capability-host-(app|signing-identity))$' <<< "$OTHER_COMMANDS" || true)"
 fi
 if [[ -z "$OTHER_COMMANDS" ]]; then
-    # All of them: the login shell or ZDOTDIR can change after an install.
+    # All of them: the login shell and these variables can change after an install.
     for PROFILE in ${ZDOTDIR:+"$ZDOTDIR/.zprofile"} "$HOME/.zprofile" "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" \
-        "$HOME/.config/fish/conf.d/photoctl.fish"; do
+        ${XDG_CONFIG_HOME:+"$XDG_CONFIG_HOME/fish/conf.d/photoctl.fish"} "$HOME/.config/fish/conf.d/photoctl.fish"; do
         [[ -f "$PROFILE" ]] && grep -qxF "$PATH_MARKER" "$PROFILE" || continue
         if [[ "$DRY_RUN" == "1" ]]; then
             echo "would remove PhotoCTL's PATH line from $PROFILE"
-        elif [[ "$PROFILE" == *.fish ]]; then
-            remove_path "$PROFILE"
         else
             # Only the marker and the line below it. Writing into the file keeps
             # its owner, mode, and any link to a dotfiles folder.
-            KEPT="$(PATH_LINE="export PATH=\"\$PATH:$PATH_ENTRY\"" MARKER="$PATH_MARKER" /usr/bin/awk '
-                marked { marked = 0; if ($0 == ENVIRON["PATH_LINE"]) next; print ENVIRON["MARKER"] }
+            KEPT="$(PATH_LINE="export PATH=\"\$PATH:$PATH_ENTRY\"" FISH_LINE="fish_add_path --path --append \"$PATH_ENTRY\"" \
+                MARKER="$PATH_MARKER" /usr/bin/awk '
+                marked { marked = 0; if ($0 == ENVIRON["PATH_LINE"] || $0 == ENVIRON["FISH_LINE"]) next; print ENVIRON["MARKER"] }
                 $0 == ENVIRON["MARKER"] { marked = 1; next }
                 { print }
                 END { if (marked) print ENVIRON["MARKER"] }' "$PROFILE" && printf x)"
             printf '%s' "${KEPT%x}" > "$PROFILE"
+            # The installer made this file, unlike the shells' own profiles.
+            [[ "$PROFILE" != *.fish || -s "$PROFILE" ]] || rm -f -- "$PROFILE"
             echo "removed PhotoCTL's PATH line from $PROFILE"
         fi
     done

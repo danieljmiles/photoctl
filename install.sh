@@ -114,7 +114,7 @@ case "${SHELL##*/}" in
             [[ ! -e "$PROFILE" ]] || break
         done ;;
     fish)
-        PROFILE="$HOME/.config/fish/conf.d/photoctl.fish"
+        PROFILE="$CONFIG_BASE/fish/conf.d/photoctl.fish"
         # Without --path, fish puts the folder first even with --append.
         PATH_LINE="fish_add_path --path --append \"$PATH_ENTRY\"" ;;
     *) PROFILE="$HOME/.profile" ;;
@@ -126,7 +126,8 @@ profile_adds_bin_dir() {
     local line folder
     [[ -f "$PROFILE" ]] || return 1
     while IFS= read -r line || [[ -n "$line" ]]; do
-        [[ ! "$line" =~ ^[[:space:]]*# && "$line" == *[Pp][Aa][Tt][Hh]* ]] || continue
+        line=" $line"; line="${line%%[[:space:]]#*}"
+        [[ "$line" == *[Pp][Aa][Tt][Hh]* ]] || continue
         for folder in "$BIN_DIR" "$PATH_ENTRY" "\${HOME}${BIN_DIR#"$HOME"}" "~${BIN_DIR#"$HOME"}"; do
             [[ "$line" != *"$folder" && "$line" != *"$folder"[]:\"\'\)\;[:space:]]* ]] || return 0
         done

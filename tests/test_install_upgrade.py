@@ -348,8 +348,8 @@ def test_guided_setup_adds_the_command_to_terminal(repo_root, tmp_path):
     "Try: photoctl recent" and that said "command not found"."""
     source, home = staged_checkout(repo_root, tmp_path), tmp_path / "home"
     executable(home / "bin/mail", "#!/bin/sh\n")  # MailCTL's, in the same folder.
-    # Oh My Zsh ships this line commented out; the last line has no newline.
-    before = '# export PATH=$HOME/bin:$HOME/.local/bin:$PATH\nexport EDITOR=nano'
+    # Oh My Zsh ships the first line commented out; the last line has no newline.
+    before = '# export PATH=$HOME/bin:$HOME/.local/bin:$PATH\nexport PATH="$PATH" # add $HOME/bin later'
     (home / ".zprofile").write_text(before)
 
     output = guided_install(source, home, tmp_path, "--bootstrap", answer="\n")
@@ -381,6 +381,21 @@ def test_bash_keeps_reading_an_existing_profile(repo_root, tmp_path):
     guided_install(source, home, tmp_path, "--add-to-path", shell="/bin/bash")
     assert not (home / ".bash_profile").exists()
     assert new_terminal_window(home, "echo $MINE; type -p photoctl", "/bin/bash") == f"kept\n{home}/bin/photoctl\n"
+
+
+def test_fish_gets_its_own_file_and_uninstall_keeps_lines_added_to_it(repo_root, tmp_path):
+    source, home = staged_checkout(repo_root, tmp_path), tmp_path / "home"
+    home.mkdir()
+    settings = {"XDG_CONFIG_HOME": str(home / "settings")}
+    guided_install(source, home, tmp_path, "--add-to-path", shell="/opt/homebrew/bin/fish", **settings)
+    config = home / "settings/fish/conf.d/photoctl.fish"
+    # Without --path, fish puts ~/bin first, and MailCTL's `mail` replaces the Mac's.
+    assert config.read_text() == f'{MARKER}\nfish_add_path --path --append "$HOME/bin"\n'
+
+    config.write_text(config.read_text() + "set -gx EDITOR nano\n")
+    options = {"PHOTOCTL_BIN_DIR": str(home / "bin"), "PHOTOCTL_SKIP_LAUNCHSERVICES": "1", **settings}
+    assert uninstall(repo_root, tmp_path, **options).returncode == 0
+    assert config.read_text() == "set -gx EDITOR nano\n"
 
 
 def test_uninstall_keeps_the_path_line_while_another_tool_needs_it(repo_root, tmp_path):
