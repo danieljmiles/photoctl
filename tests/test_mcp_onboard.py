@@ -148,6 +148,24 @@ def test_onboard_denied_photos_stops_before_ai_connections(monkeypatch, capsys, 
     assert payload["tailscale"]["status"] == "skipped"
 
 
+def test_setup_prints_commands_that_work_when_photoctl_is_not_in_path(monkeypatch, capsys, tmp_path):
+    from photoctl import onboard
+
+    binary = tmp_path / "host"
+    binary.touch()
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setenv("PHOTOCTL_BIN_DIR", str(tmp_path / "my bin"))
+    monkeypatch.setattr(onboard, "host_executable_path", lambda: binary)
+    monkeypatch.setattr(onboard, "host_status", lambda: {"available": True, "permissions": {"photos": "authorized"}})
+    monkeypatch.setattr(onboard, "doctor_build", lambda **kwargs: {"ok": True})
+    monkeypatch.setattr("photoctl.mcp.installers.detected_ids", lambda: ["codex"])
+    monkeypatch.setattr("photoctl.mcp.installers.configured_ids", lambda: [])
+    assert main(["onboard", "--no-tailscale"]) == 0
+    output = capsys.readouterr().out
+    assert f"Later: '{tmp_path}/my bin/photoctl' mcp install --client codex\n" in output
+    assert output.endswith("PhotoCTL is ready.\n")
+
+
 def test_mcp_install_accepts_positional_tailscale(monkeypatch, capsys):
     monkeypatch.setattr(
         "photoctl.mcp.installers.install_client",

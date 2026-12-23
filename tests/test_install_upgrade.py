@@ -313,3 +313,94 @@ def test_uninstall_finishes_when_the_command_itself_cannot_run(repo_root, tmp_pa
     assert result.returncode == 0, result.stderr
     assert "tailscale serve --https=443 --set-path=/photoctl off" in result.stderr
     assert not client.exists()
+
+
+ZSH_LINE = 'export PATH="$PATH:$HOME/bin"'
+MARKER = "# Added by PhotoCTL (install.sh --add-to-path)"
+
+
+def guided_install(source: Path, home: Path, tmp_path: Path, *options: str, answer: str = "",
+                   shell: str = "/bin/zsh", **environment: str) -> str:
+    """Install into home/bin from a real terminal, answer the PATH question, and return the output."""
+    fakebin = tmp_path / "fakebin"
+    executable(fakebin / "codesign", "#!/bin/sh\nexit 0\n")
+    env = {"HOME": str(home), "SHELL": shell, "PATH": f"{fakebin}:/usr/bin:/bin:/usr/sbin:/sbin",
+           "PREFIX": str(tmp_path / "prefix"), "PHOTOCTL_BIN_DIR": str(home / "bin"),
+           "PHOTOCTL_SKIP_LAUNCHSERVICES": "1", "PHOTOCTL_CODESIGN_IDENTITY": "-",
+           "PHOTOCTL_PYTHON": sys.executable, **environment}
+    window, terminal = pty.openpty()
+    os.write(window, answer.encode())
+    result = subprocess.run(["/bin/bash", str(source / "install.sh"), "--from-source", *options], env=env,
+                            stdin=terminal, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30)
+    os.close(window)
+    os.close(terminal)
+    assert result.returncode == 0, result.stdout
+    return result.stdout
+
+
+def new_terminal_window(home: Path, command: str, shell: str = "/bin/zsh") -> str:
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}
+    return subprocess.run([shell, "-l", "-c", command], capture_output=True, text=True, env=env, timeout=30).stdout
+
+
+def test_guided_setup_adds_the_command_to_terminal(repo_root, tmp_path):
+    """A new Mac's Terminal doesn't search ~/bin, so setup ended with
+    "Try: photoctl recent" and that said "command not found"."""
+    source, home = staged_checkout(repo_root, tmp_path), tmp_path / "home"
+    executable(home / "bin/mail", "#!/bin/sh\n")  # MailCTL's, in the same folder.
+    # Oh My Zsh ships this line commented out; the last line has no newline.
+    before = '# export PATH=$HOME/bin:$HOME/.local/bin:$PATH\nexport EDITOR=nano'
+    (home / ".zprofile").write_text(before)
+
+    output = guided_install(source, home, tmp_path, "--bootstrap", answer="\n")
+    assert output.endswith("Open a new Terminal window, then type: photoctl recent\n")
+    assert (home / ".zprofile").read_text() == f"{before}\n{MARKER}\n{ZSH_LINE}\n"
+    assert new_terminal_window(home, "whence -p photoctl mail") == f"{home}/bin/photoctl\n/usr/bin/mail\n"
+
+    again = guided_install(source, home, tmp_path, "--bootstrap", "--add-to-path")
+    assert "Add photoctl to Terminal's PATH?" not in again
+    assert (home / ".zprofile").read_text().count(ZSH_LINE) == 1
+
+
+@pytest.mark.parametrize("options", [["--bootstrap"], []])
+def test_the_profile_is_left_alone_without_a_yes(repo_root, tmp_path, options):
+    source, home = staged_checkout(repo_root, tmp_path), tmp_path / "home"
+    home.mkdir()
+    output = guided_install(source, home, tmp_path, *options, answer="n\n")
+    assert not (home / ".zprofile").exists()
+    assert f"  {ZSH_LINE}\n" in output
+    if options:
+        assert f"\n  {home}/bin/photoctl recent\n" in output
+
+
+def test_bash_keeps_reading_an_existing_profile(repo_root, tmp_path):
+    """Bash reads only its first profile, so a new .bash_profile would switch off .profile."""
+    source, home = staged_checkout(repo_root, tmp_path), tmp_path / "home"
+    home.mkdir()
+    (home / ".profile").write_text("export MINE=kept\n")
+    guided_install(source, home, tmp_path, "--add-to-path", shell="/bin/bash")
+    assert not (home / ".bash_profile").exists()
+    assert new_terminal_window(home, "echo $MINE; type -p photoctl", "/bin/bash") == f"kept\n{home}/bin/photoctl\n"
+
+
+def test_uninstall_keeps_the_path_line_while_another_tool_needs_it(repo_root, tmp_path):
+    home = tmp_path / "home"
+    executable(home / "bin/photoctl", "#!/bin/sh\n")
+    executable(home / "bin/remctl", "#!/bin/sh\n")
+    profile = home / ".zprofile"
+    lines = f"export EDITOR=nano\n{MARKER}\n{ZSH_LINE}\nexport PAGER=less\n"
+    profile.write_text(lines)
+    options = {"PHOTOCTL_BIN_DIR": str(home / "bin"), "PHOTOCTL_SKIP_LAUNCHSERVICES": "1"}
+
+    assert uninstall(repo_root, tmp_path, **options).returncode == 0
+    assert not (home / "bin/photoctl").exists()
+    assert profile.read_text() == lines
+
+    (home / "bin/remctl").unlink()
+    executable(home / "bin/photoctl", "#!/bin/sh\n")
+    preview = uninstall(repo_root, tmp_path, "--dry-run", **options)
+    assert "would remove PhotoCTL's PATH line" in preview.stdout
+    assert profile.read_text() == lines
+    # The shell reads this folder now; the line is where the install put it.
+    assert uninstall(repo_root, tmp_path, ZDOTDIR=str(home / "zsh"), **options).returncode == 0
+    assert profile.read_text() == "export EDITOR=nano\nexport PAGER=less\n"

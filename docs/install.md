@@ -7,7 +7,8 @@ On a Mac with Apple silicon, download `PhotoCTL-arm64.dmg` from
 double-click **Install PhotoCTL**. The app opens Terminal and starts guided
 setup. It installs the matching client and host, starts the background
 service, requests Photos access, and offers selection access and AI app
-connections. Tailscale is optional and off unless you choose it.
+connections. You can skip every AI app and use PhotoCTL only from Terminal.
+Tailscale is optional and off unless you choose it.
 
 Release builds require macOS 14 or later. Python is included. You do not
 need Xcode, Homebrew, signing credentials, or an administrator password.
@@ -24,14 +25,41 @@ for guided setup. It does not build the checkout. If no release exists for
 your architecture, it stops and explains
 how to build from source.
 
+Check the result in a new Terminal window:
+
 ```bash
-export PATH="$HOME/bin:$PATH"
 photoctl doctor --for-agent --json
 ```
 
-Add the PATH line to your shell configuration if needed. Grant Photos only
-to **PhotoCTL Capability Host**. [Permissions](permissions.md) explains the
-macOS prompts and how to change a denied grant.
+Grant Photos only to **PhotoCTL Capability Host**.
+[Permissions](permissions.md) explains the macOS prompts and how to change a
+denied grant.
+
+### The `photoctl` command and your PATH
+
+The command is in `~/bin`, a folder Terminal doesn't search on a new Mac.
+When that's the case, guided setup asks to add it to your PATH, the list of
+folders your shell searches for commands. For an install without questions,
+use `./install.sh --add-to-path`. The installer changes your shell profile
+only after a yes or with that option. It adds two lines:
+
+```bash
+# Added by PhotoCTL (install.sh --add-to-path)
+export PATH="$PATH:$HOME/bin"
+```
+
+The folder goes at the end, so nothing in it can replace a command that
+comes with your Mac. Open a new Terminal window to use the change.
+
+| Shell | File |
+| --- | --- |
+| zsh, the default | `~/.zprofile`, or `.zprofile` in `$ZDOTDIR` |
+| bash | The first of `~/.bash_profile`, `~/.bash_login`, and `~/.profile` that exists, or a new `~/.bash_profile` |
+| fish | `~/.config/fish/conf.d/photoctl.fish`, with `fish_add_path --path --append "$HOME/bin"` |
+| Others | `~/.profile` |
+
+If `photoctl` is still "command not found", run the installer again and
+answer yes, or type the full path, `~/bin/photoctl`.
 
 ## Upgrade
 
@@ -164,6 +192,8 @@ The uninstaller removes PhotoCTL's command, aliases, host, services, client
 package, and Tailscale mount. It preserves the numeric ID index, Photos
 permission, the endpoint log, and manually created skill links. `--keep-config`
 preserves preferences and remote credentials too; omit it to remove them.
+If setup added `~/bin` to your PATH, the uninstaller removes that line only
+when nothing else is left in the folder, because other tools can depend on it.
 
 AI app connections are separate. Run `photoctl mcp uninstall` before removing
 PhotoCTL; it disconnects every supported app it detects, and leaves an app

@@ -135,6 +135,38 @@ if [[ -L "$BIN_DIR/photos" && "$(readlink "$BIN_DIR/photos")" == "photoctl" ]]; 
 fi
 remove_path "$BIN_DIR/.photoctl-capability-host-app"
 remove_path "$BIN_DIR/.photoctl-capability-host-signing-identity"
+# install.sh --add-to-path put BIN_DIR in PATH. Other tools share the folder and
+# rely on the same line, so it goes only when nothing of theirs is left there.
+PATH_MARKER="# Added by PhotoCTL (install.sh --add-to-path)"
+PATH_ENTRY="$(printf '%s' "$BIN_DIR" | sed 's/[\\"$`]/\\&/g')"
+[[ "$BIN_DIR" != "$HOME/bin" ]] || PATH_ENTRY='$HOME/bin'
+# A dry run has removed nothing yet, so leave out the names removed above.
+OTHER_COMMANDS="$(find "$BIN_DIR" -mindepth 1 -maxdepth 1 ! -name .DS_Store 2>/dev/null || true)"
+if [[ "$DRY_RUN" == "1" ]]; then
+    OTHER_COMMANDS="$(grep -vE '/(photoctl|pctl|photos|\.photoctl-capability-host-(app|signing-identity))$' <<< "$OTHER_COMMANDS" || true)"
+fi
+if [[ -z "$OTHER_COMMANDS" ]]; then
+    # All of them: the login shell or ZDOTDIR can change after an install.
+    for PROFILE in ${ZDOTDIR:+"$ZDOTDIR/.zprofile"} "$HOME/.zprofile" "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" \
+        "$HOME/.config/fish/conf.d/photoctl.fish"; do
+        [[ -f "$PROFILE" ]] && grep -qxF "$PATH_MARKER" "$PROFILE" || continue
+        if [[ "$DRY_RUN" == "1" ]]; then
+            echo "would remove PhotoCTL's PATH line from $PROFILE"
+        elif [[ "$PROFILE" == *.fish ]]; then
+            remove_path "$PROFILE"
+        else
+            # Only the marker and the line below it. Writing into the file keeps
+            # its owner, mode, and any link to a dotfiles folder.
+            KEPT="$(PATH_LINE="export PATH=\"\$PATH:$PATH_ENTRY\"" MARKER="$PATH_MARKER" /usr/bin/awk '
+                marked { marked = 0; if ($0 == ENVIRON["PATH_LINE"]) next; print ENVIRON["MARKER"] }
+                $0 == ENVIRON["MARKER"] { marked = 1; next }
+                { print }
+                END { if (marked) print ENVIRON["MARKER"] }' "$PROFILE" && printf x)"
+            printf '%s' "${KEPT%x}" > "$PROFILE"
+            echo "removed PhotoCTL's PATH line from $PROFILE"
+        fi
+    done
+fi
 remove_path "$SUPPORT_DIR/python"
 remove_path "$SOCKET_PATH"
 if [[ -d "$SUPPORT_DIR" && -z "$(find "$SUPPORT_DIR" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then

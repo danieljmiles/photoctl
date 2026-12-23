@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shlex
+import shutil
 import sys
 import subprocess
 import time
@@ -11,7 +13,7 @@ from . import HOST_UNAVAILABLE_FIX
 from .broker import CapabilityHostError, permission_status, request_permission, status as host_status
 from .doctor import build as doctor_build, run_doctor
 from .jsonutil import emit_json
-from .paths import host_executable_path
+from .paths import cli_path, host_executable_path
 
 
 def _interactive() -> bool:
@@ -31,6 +33,12 @@ def _prompt(message: str, *, default_yes: bool) -> bool:
     return answer in {"y", "yes"}
 
 
+def _command() -> str:
+    """How to type photoctl in this window: by name, or its full path when the
+    folder isn't in PATH, as on a new Mac."""
+    return "photoctl" if shutil.which("photoctl") else shlex.quote(str(cli_path()))
+
+
 def _guidance(photos: str) -> str:
     settings = (
         "Open System Settings → Privacy & Security → Photos and allow "
@@ -40,9 +48,9 @@ def _guidance(photos: str) -> str:
     if photos == "notDetermined":
         return "Photos access has not been requested for PhotoCTL Capability Host."
     if photos == "limited":
-        return f"Photos access is limited. {settings} Then run `photoctl permissions restart-host`."
+        return f"Photos access is limited. {settings} Then run `{_command()} permissions restart-host`."
     if photos in {"denied", "restricted"}:
-        return f"Photos access is {photos}. {settings} Then run `photoctl permissions restart-host`."
+        return f"Photos access is {photos}. {settings} Then run `{_command()} permissions restart-host`."
     return ""
 
 
@@ -67,7 +75,7 @@ def _offer_selection(*, json_mode: bool) -> dict[str, Any]:
             time.sleep(0.25)
         result = request_permission("automation")
     except (OSError, subprocess.SubprocessError, CapabilityHostError):
-        print("Selection access is not ready. Open Photos and run `photoctl permissions automation`.")
+        print(f"Selection access is not ready. Open Photos and run `{_command()} permissions automation`.")
         return {"status": "unavailable"}
     state = result.get("automation", "unknown")
     print(f"Selection access: {state}.")
@@ -96,7 +104,7 @@ def _connect_apps(*, json_mode: bool, yes: bool) -> dict[str, Any]:
         mcp["status"] = "none"
         mcp["message"] = (
             "No supported AI app was detected (Claude Code, Claude Desktop, "
-            "Codex, Grok Build). Run `photoctl mcp install` later."
+            f"Codex, Grok Build). Run `{_command()} mcp install` later."
         )
         if not json_mode:
             print()
@@ -128,7 +136,7 @@ def _connect_apps(*, json_mode: bool, yes: bool) -> dict[str, Any]:
         if not proceed:
             results.append({"client": item, "ok": True, "skipped": True})
             if not json_mode:
-                print(f"  Skipped {name}. Later: photoctl mcp install --client {item}")
+                print(f"  Skipped {name}. Later: {_command()} mcp install --client {item}")
             continue
         result = install_client(item)
         results.append(result)
@@ -172,13 +180,13 @@ def _offer_tailscale(*, json_mode: bool, yes: bool) -> dict[str, Any]:
     if not view.get("ready") or not view.get("https"):
         payload["status"] = "needs_tailscale"
         if not json_mode:
-            print("  Later: photoctl mcp install --client tailscale")
+            print(f"  Later: {_command()} mcp install --client tailscale")
         return payload
     proceed = yes or (not json_mode and _prompt("  Serve PhotoCTL to your other devices? [y/N] ", default_yes=False))
     if not proceed:
         payload["status"] = "skipped"
         if not json_mode:
-            print("  Skipped. Later: photoctl mcp install --client tailscale")
+            print(f"  Skipped. Later: {_command()} mcp install --client tailscale")
         return payload
     result = install_client("tailscale")
     payload["install"] = {k: v for k, v in result.items() if k != "token"}
@@ -189,7 +197,7 @@ def _offer_tailscale(*, json_mode: bool, yes: bool) -> dict[str, Any]:
         print(f"  {'serving' if result.get('ok') else result.get('error') or 'failed'}")
         if result.get("url"):
             print(f"  {result['url']}")
-            print("  Reprint remote commands: photoctl mcp config --format tailscale")
+            print(f"  Reprint remote commands: {_command()} mcp config --format tailscale")
     return payload
 
 
@@ -290,11 +298,14 @@ def run_onboard(*, json_mode: bool, no_mcp: bool = False, no_tailscale: bool = F
             item.get("ok") and (not item.get("skipped") or item.get("note") == "already connected")
             for item in result["mcp"].get("clients", [])
         )
-        print(
-            "\nPhotoCTL is ready. Start a new session in your connected AI app."
-            if connected
-            else "\nPhotoCTL is ready. Try: photoctl recent"
-        )
+        if connected:
+            print("\nPhotoCTL is ready. Start a new session in your connected AI app.")
+        elif shutil.which("photoctl"):
+            print("\nPhotoCTL is ready. Try: photoctl recent")
+        else:
+            # The installer knows whether a new window will find the command,
+            # and prints what to type next.
+            print("\nPhotoCTL is ready.")
     else:
         run_doctor(json_mode=False, for_agent=True)
     return 0 if result["ok"] else 1

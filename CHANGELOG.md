@@ -2,6 +2,15 @@
 
 All notable changes to PhotoCTL are recorded here. PhotoCTL uses semantic versioning.
 
+## 1.0.1
+
+### Install
+
+- **`photoctl` works in Terminal after setup.** The command is installed in `~/bin`, a folder Terminal doesn't search on a new Mac, so typing `photoctl` said "command not found". Guided setup now asks to add the folder to your PATH, and ends with a command that works as printed. To fix a 1.0.0 install, open **Install PhotoCTL** from the new disk image and answer yes.
+- `./install.sh --add-to-path` adds it without asking. Without a yes or that option, the installer never changes your shell profile.
+- The folder goes at the end of your PATH, so nothing in it can replace a command that comes with your Mac.
+- The uninstaller removes the PATH line when nothing else is left in `~/bin`.
+
 ## 1.0.0
 
 The first public release.

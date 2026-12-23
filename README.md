@@ -26,10 +26,10 @@ cd photoctl
 
 If you have an Apple signing identity, the installer uses it. Without one, it signs the host ad hoc, which works but can make macOS ask for Photos access again after every rebuild. PhotoCTL hasn't been tested on Intel Macs yet. [Installation](docs/install.md) covers upgrades, custom locations, and where everything goes.
 
-If `photoctl` isn't found afterwards, add `~/bin` to your PATH:
+Terminal doesn't search `~/bin` on a new Mac. If yours doesn't, setup offers to add the folder to your PATH, and `photoctl` works in the next Terminal window you open. If you said no and changed your mind, run the installer again, or add this line to `~/.zprofile` yourself:
 
 ```bash
-export PATH="$HOME/bin:$PATH"
+export PATH="$PATH:$HOME/bin"
 ```
 
 ### Permissions

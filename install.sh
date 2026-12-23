@@ -6,6 +6,7 @@ set -euo pipefail
 FROM_SOURCE=0
 PREBUILT=""
 BOOTSTRAP=0
+ADD_TO_PATH=0
 DRY_RUN=0
 
 usage() {
@@ -18,6 +19,7 @@ Options:
   --from-source Build this checkout (Xcode 27+ and Python 3.13+ required)
   --prebuilt APP Install a signed, notarized Capability Host bundle
   --bootstrap   Run guided permissions and AI app setup after installation
+  --add-to-path Add the CLI directory to PATH in your shell profile
   --dry-run     Build and verify without publishing or starting the service
   -h, --help    Show this help text
 
@@ -39,6 +41,7 @@ while [[ $# -gt 0 ]]; do
         --from-source) FROM_SOURCE=1; shift ;;
         --prebuilt) [[ $# -ge 2 ]] || { echo "--prebuilt requires an app path" >&2; exit 2; }; PREBUILT="$2"; shift 2 ;;
         --bootstrap) BOOTSTRAP=1; shift ;;
+        --add-to-path) ADD_TO_PATH=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -59,6 +62,7 @@ fi
 if [[ "$FROM_SOURCE" != "1" && -z "$PREBUILT" ]]; then
     DOWNLOAD_ARGS=()
     [[ "$BOOTSTRAP" != "1" ]] || DOWNLOAD_ARGS+=(--bootstrap)
+    [[ "$ADD_TO_PATH" != "1" ]] || DOWNLOAD_ARGS+=(--add-to-path)
     [[ "$DRY_RUN" != "1" ]] || DOWNLOAD_ARGS+=(--dry-run)
     exec /bin/bash "$SCRIPT_DIR/scripts/download_release.sh" ${DOWNLOAD_ARGS[@]+"${DOWNLOAD_ARGS[@]}"}
 fi
@@ -92,6 +96,49 @@ stop_host() {
         launchctl print "gui/$UID_NUM/$AGENT_LABEL" >/dev/null 2>&1 || return 0
         sleep 0.1
     done
+}
+
+# Terminal on a new Mac does not search BIN_DIR, so `photoctl` was "command not
+# found" after a successful install. The folder goes last in PATH because other
+# tools share it: MailCTL's `mail` must not replace the Mac's own. uninstall.sh
+# removes this exact line.
+PATH_MARKER="# Added by PhotoCTL (install.sh --add-to-path)"
+PATH_ENTRY="$(printf '%s' "$BIN_DIR" | sed 's/[\\"$`]/\\&/g')"
+[[ "$BIN_DIR" != "$HOME/bin" ]] || PATH_ENTRY='$HOME/bin'
+PATH_LINE="export PATH=\"\$PATH:$PATH_ENTRY\""
+case "${SHELL##*/}" in
+    zsh) PROFILE="${ZDOTDIR:-$HOME}/.zprofile" ;;
+    bash)
+        # Bash reads only the first of these, so a new one could hide the user's.
+        for PROFILE in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" "$HOME/.bash_profile"; do
+            [[ ! -e "$PROFILE" ]] || break
+        done ;;
+    fish)
+        PROFILE="$HOME/.config/fish/conf.d/photoctl.fish"
+        # Without --path, fish puts the folder first even with --append.
+        PATH_LINE="fish_add_path --path --append \"$PATH_ENTRY\"" ;;
+    *) PROFILE="$HOME/.profile" ;;
+esac
+
+# Whether a line in the profile already adds BIN_DIR. Comments don't count: Oh
+# My Zsh's default .zshrc has one that mentions $HOME/bin.
+profile_adds_bin_dir() {
+    local line folder
+    [[ -f "$PROFILE" ]] || return 1
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ ! "$line" =~ ^[[:space:]]*# && "$line" == *[Pp][Aa][Tt][Hh]* ]] || continue
+        for folder in "$BIN_DIR" "$PATH_ENTRY" "\${HOME}${BIN_DIR#"$HOME"}" "~${BIN_DIR#"$HOME"}"; do
+            [[ "$line" != *"$folder" && "$line" != *"$folder"[]:\"\'\)\;[:space:]]* ]] || return 0
+        done
+    done < "$PROFILE"
+    return 1
+}
+
+add_path_line() {
+    mkdir -p "$(dirname "$PROFILE")" && {
+        [[ ! -s "$PROFILE" || -z "$(tail -c 1 "$PROFILE")" ]] || echo
+        printf '%s\n%s\n' "$PATH_MARKER" "$PATH_LINE"
+    } >> "$PROFILE"
 }
 
 [[ "$(uname -s 2>/dev/null || true)" == "Darwin" ]] || fail "PhotoCTL supports macOS only."
@@ -460,16 +507,57 @@ echo "  Agent $AGENT_PATH"
 echo
 echo "Start a new session in connected AI apps to load this version."
 echo "Grant Photos only to PhotoCTL Capability Host. Do not grant Photos to Terminal, Python, Codex, Claude, or Hermes."
-if [[ "$BOOTSTRAP" != "1" ]]; then
-echo "Next:"
-echo "  export PATH=\"$BIN_DIR:\$PATH\""
-echo "  photoctl onboard"
-echo "  photoctl doctor --for-agent --json"
-echo "  photoctl mcp install              # Claude Code, Codex, Grok Build, Claude Desktop"
-echo "  photoctl mcp status"
-echo "  photoctl mcp install --client tailscale   # optional: other tailnet devices"
+
+# Which Terminal windows find `photoctl` by name: this one, new ones, or none.
+FOUND_IN=none
+if [[ ":$PATH:" == *":$BIN_DIR:"* ]]; then
+    FOUND_IN=this
+    [[ "$ADD_TO_PATH" != "1" ]] || echo "$BIN_DIR is already in this window's PATH, so $PROFILE was not changed."
+elif profile_adds_bin_dir; then
+    FOUND_IN=new
+else
+    if [[ "$BOOTSTRAP" == "1" && "$ADD_TO_PATH" != "1" && -t 0 ]]; then
+        echo
+        read -r -p "Add photoctl to Terminal's PATH? [Y/n] " ANSWER || { ANSWER=n; echo; }
+        case "$ANSWER" in ""|[Yy]|[Yy][Ee][Ss]) ADD_TO_PATH=1 ;; esac
+    fi
+    if [[ "$ADD_TO_PATH" == "1" ]] && add_path_line; then
+        echo "Added $BIN_DIR to PATH in $PROFILE"
+        FOUND_IN=new
+    fi
 fi
 
-if [[ "$BOOTSTRAP" == "1" && "$CAPABILITY_SIMULATION" != "1" ]]; then
-    "$BIN_DIR/photoctl" onboard
+if [[ "$BOOTSTRAP" != "1" ]]; then
+    echo
+    if [[ "$FOUND_IN" == "new" ]]; then echo "Open a new Terminal window, then:"; else echo "Next:"; fi
+    [[ "$FOUND_IN" != "none" ]] || echo "  $PATH_LINE"
+    echo "  photoctl onboard"
+    echo "  photoctl doctor --for-agent --json"
+    echo "  photoctl mcp install              # Claude Code, Codex, Grok Build, Claude Desktop"
+    echo "  photoctl mcp status"
+    echo "  photoctl mcp install --client tailscale   # optional: other tailnet devices"
+    if [[ "$FOUND_IN" == "none" ]]; then
+        echo
+        echo "That first line lasts until you close the window. To keep it, add it to $PROFILE."
+    fi
+    exit 0
 fi
+
+SETUP_STATUS=0
+if [[ "$CAPABILITY_SIMULATION" != "1" ]]; then
+    "$BIN_DIR/photoctl" onboard || SETUP_STATUS=$?
+fi
+# End with a command that works when typed as shown.
+NEXT_COMMAND="recent"
+[[ "$SETUP_STATUS" == "0" ]] || NEXT_COMMAND="onboard"
+if [[ "$FOUND_IN" == "new" ]]; then
+    echo
+    echo "Open a new Terminal window, then type: photoctl $NEXT_COMMAND"
+elif [[ "$FOUND_IN" == "none" ]]; then
+    echo
+    echo "Terminal doesn't search the folder PhotoCTL is in, so type the full path:"
+    printf '  %q %s\n' "$BIN_DIR/photoctl" "$NEXT_COMMAND"
+    echo "To type just photoctl, add this line to $PROFILE and open a new Terminal window:"
+    echo "  $PATH_LINE"
+fi
+exit "$SETUP_STATUS"
