@@ -509,6 +509,9 @@ echo
 echo "Start a new session in connected AI apps to load this version."
 echo "Grant Photos only to PhotoCTL Capability Host. Do not grant Photos to Terminal, Python, Codex, Claude, or Hermes."
 
+# PhotoCTL is installed. From here Ctrl-C answers a question or stops setup, and
+# the installer still says how to use it.
+trap : INT
 # Which Terminal windows find `photoctl` by name: this one, new ones, or none.
 FOUND_IN=none
 if [[ ":$PATH:" == *":$BIN_DIR:"* ]]; then
@@ -519,7 +522,8 @@ elif profile_adds_bin_dir; then
 else
     if [[ "$BOOTSTRAP" == "1" && "$ADD_TO_PATH" != "1" && -t 0 ]]; then
         echo
-        read -r -p "Add photoctl to Terminal's PATH? [Y/n] " ANSWER || { ANSWER=n; echo; }
+        # In a subshell, because bash 3.2 goes on reading after a trapped Ctrl-C.
+        ANSWER="$(read -r -p "Add photoctl to Terminal's PATH? [Y/n] " && echo "$REPLY")" || { ANSWER=n; echo; }
         case "$ANSWER" in ""|[Yy]|[Yy][Ee][Ss]) ADD_TO_PATH=1 ;; esac
     fi
     if [[ "$ADD_TO_PATH" == "1" ]] && add_path_line; then
@@ -560,5 +564,8 @@ elif [[ "$FOUND_IN" == "none" ]]; then
     printf '  %q %s\n' "$BIN_DIR/photoctl" "$NEXT_COMMAND"
     echo "To type just photoctl, add this line to $PROFILE and open a new Terminal window:"
     echo "  $PATH_LINE"
+elif [[ "$SETUP_STATUS" != "0" ]]; then
+    echo
+    echo "To finish setup, type: photoctl onboard"
 fi
 exit "$SETUP_STATUS"

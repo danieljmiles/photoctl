@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import pty
+import select
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,7 @@ def executable(path: Path, text: str) -> None:
 #: What the doubled health step does: pass, fail, or lose its Terminal window.
 HOST_STEPS = {None: "pass", "endpoint": "pass", "host": "raise RuntimeError(chr(72))",
               "hangup": "import time; print('WAITING', flush=True); time.sleep(20)"}
+HOST_STEPS["ctrl-c"] = HOST_STEPS["hangup"]
 
 
 def staged_checkout(repo_root: Path, tmp_path: Path, failure: str | None = None) -> Path:
@@ -76,7 +78,29 @@ def run_in_a_window_that_closes(command: list[str], prefix: Path) -> None:
         time.sleep(0.05)
 
 
-@pytest.mark.parametrize("failure", ["host", "hangup", "endpoint", None])
+def in_terminal(command: list[str], env: dict[str, str], prompt: str, keys: str) -> tuple[int, str]:
+    """Run a command in a real terminal and press keys at a prompt, so Ctrl-C
+    reaches every process in the window. Returns the exit status and output."""
+    pid, window = pty.fork()
+    if pid == 0:
+        os.execve(command[0], command, env)
+    output = b""
+    while select.select([window], [], [], 30)[0]:
+        try:
+            chunk = os.read(window, 4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        output += chunk
+        if keys and prompt.encode() in output:
+            os.write(window, keys.encode())
+            keys = ""
+    os.close(window)
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), output.decode().replace("\r\n", "\n")
+
+
+@pytest.mark.parametrize("failure", ["host", "hangup", "ctrl-c", "endpoint", None])
 def test_upgrade_commits_only_after_host_health_and_preserves_user_state(
     repo_root, tmp_path, monkeypatch, failure,
 ):
@@ -116,6 +140,8 @@ def test_upgrade_commits_only_after_host_health_and_preserves_user_state(
     command = ["/bin/bash", str(source / "install.sh"), "--from-source"]
     if failure == "hangup":
         run_in_a_window_that_closes(command, prefix)
+    elif failure == "ctrl-c":
+        assert in_terminal(command, dict(os.environ), "WAITING", "\x03")[0] == 130
     else:
         result = subprocess.run(command, capture_output=True, text=True, timeout=30)
         assert (result.returncode != 0) == bool(failure), result.stdout + result.stderr
@@ -124,7 +150,7 @@ def test_upgrade_commits_only_after_host_health_and_preserves_user_state(
     assert prefs.read_text() == '{"preserve":"preferences"}'
     # Closing the window left the new version, a stopped host, and backups that
     # blocked every later install.
-    if failure in ("host", "hangup"):
+    if failure in ("host", "hangup", "ctrl-c"):
         assert binary.read_text() == "#!/bin/sh\necho old\n"
         assert (old_app / "old-generation").read_text() == "old"
         assert (old_client / "__init__.py").read_text() == 'GENERATION = "old"\n'
@@ -328,14 +354,10 @@ def guided_install(source: Path, home: Path, tmp_path: Path, *options: str, answ
            "PREFIX": str(tmp_path / "prefix"), "PHOTOCTL_BIN_DIR": str(home / "bin"),
            "PHOTOCTL_SKIP_LAUNCHSERVICES": "1", "PHOTOCTL_CODESIGN_IDENTITY": "-",
            "PHOTOCTL_PYTHON": sys.executable, **environment}
-    window, terminal = pty.openpty()
-    os.write(window, answer.encode())
-    result = subprocess.run(["/bin/bash", str(source / "install.sh"), "--from-source", *options], env=env,
-                            stdin=terminal, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30)
-    os.close(window)
-    os.close(terminal)
-    assert result.returncode == 0, result.stdout
-    return result.stdout
+    status, output = in_terminal(["/bin/bash", str(source / "install.sh"), "--from-source", *options], env,
+                                 "Terminal's PATH? [Y/n] ", answer)
+    assert status == 0, output
+    return output
 
 
 def new_terminal_window(home: Path, command: str, shell: str = "/bin/zsh") -> str:
@@ -362,11 +384,45 @@ def test_guided_setup_adds_the_command_to_terminal(repo_root, tmp_path):
     assert (home / ".zprofile").read_text().count(ZSH_LINE) == 1
 
 
-@pytest.mark.parametrize("options", [["--bootstrap"], []])
-def test_the_profile_is_left_alone_without_a_yes(repo_root, tmp_path, options):
+@pytest.mark.parametrize("line", ["export PATH=~/bin:$PATH", "path+=(${HOME}/bin)", 'export PATH="$HOME/bin:$PATH"'])
+def test_a_line_that_already_adds_the_folder_counts(repo_root, tmp_path, line):
     source, home = staged_checkout(repo_root, tmp_path), tmp_path / "home"
     home.mkdir()
-    output = guided_install(source, home, tmp_path, *options, answer="n\n")
+    (home / ".zprofile").write_text(line + "\n")
+    output = guided_install(source, home, tmp_path, "--bootstrap")
+    assert output.endswith("Open a new Terminal window, then type: photoctl recent\n")
+    assert (home / ".zprofile").read_text() == line + "\n"
+
+
+@pytest.mark.parametrize("on_ctrl_c, status, command", [
+    ("print()", 0, "recent"),  # A question: setup takes it as "no".
+    ("signal.signal(signal.SIGINT, signal.SIG_DFL); os.kill(os.getpid(), signal.SIGINT)", 130, "onboard"),  # Elsewhere: setup stops.
+])
+def test_ctrl_c_during_setup_still_ends_with_a_command_to_type(repo_root, tmp_path, on_ctrl_c, status, command):
+    """The installer got the same Ctrl-C as setup, and exited without saying
+    how to use what it had just installed."""
+    source, home = staged_checkout(repo_root, tmp_path), tmp_path / "home"
+    home.mkdir()
+    (source / "photoctl/cli.py").write_text(
+        "import os, signal\ndef main():\n    try: input('Connect? [Y/n] ')\n"
+        f"    except KeyboardInterrupt: {on_ctrl_c}\n    return 0\n")
+    fakebin = tmp_path / "fakebin"
+    executable(fakebin / "codesign", "#!/bin/sh\nexit 0\n")
+    executable(fakebin / "launchctl", '#!/bin/sh\n[ "$1" != print ]\n')
+    env = {"HOME": str(home), "SHELL": "/bin/zsh", "PATH": f"{fakebin}:/usr/bin:/bin:/usr/sbin:/sbin",
+           "PREFIX": str(tmp_path / "prefix"), "PHOTOCTL_CODESIGN_IDENTITY": "-", "PHOTOCTL_PYTHON": sys.executable}
+    got, output = in_terminal(["/bin/bash", str(source / "install.sh"), "--from-source", "--bootstrap", "--add-to-path"],
+                              env, "Connect? [Y/n] ", "\x03")
+    assert got == status
+    assert output.endswith(f"Open a new Terminal window, then type: photoctl {command}\n")
+    assert "Traceback" not in output
+
+
+@pytest.mark.parametrize("options, answer", [(["--bootstrap"], "n\n"), (["--bootstrap"], "\x03"), ([], "")])
+def test_the_profile_is_left_alone_without_a_yes(repo_root, tmp_path, options, answer):
+    source, home = staged_checkout(repo_root, tmp_path), tmp_path / "home"
+    home.mkdir()
+    output = guided_install(source, home, tmp_path, *options, answer=answer)
     assert not (home / ".zprofile").exists()
     assert f"  {ZSH_LINE}\n" in output
     if options:
