@@ -5,6 +5,7 @@ from pathlib import Path
 import pty
 import select
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -83,6 +84,8 @@ def in_terminal(command: list[str], env: dict[str, str], prompt: str, keys: str)
     reaches every process in the window. Returns the exit status and output."""
     pid, window = pty.fork()
     if pid == 0:
+        # A test run in the background ignores Ctrl-C, and would pass that on.
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
         os.execve(command[0], command, env)
     output = b""
     while select.select([window], [], [], 30)[0]:
