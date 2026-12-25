@@ -38,6 +38,12 @@ final class EditDrafts: @unchecked Sendable {
         lock.withLock { last[photo].flatMap { id in drafts.contains { $0.id == id } ? id : nil } }
     }
 
+    /// The last one drawn of a photo when that is not what is saved. Looking at
+    /// the photo afresh leaves it behind, and whoever drew it should know.
+    func unsaved(of photo: String, saved: EditVersion) -> String? {
+        lock.withLock { last[photo].flatMap { id in drafts.contains { $0.id == id && $0.version != saved } ? id : nil } }
+    }
+
     func saved(_ photo: String) { lock.withLock { last[photo] = nil } }
 
     func draft(_ id: String, of photo: String) throws -> (version: EditVersion, ready: [ReadyLayer], faces: [CGRect]) {

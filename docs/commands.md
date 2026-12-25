@@ -404,12 +404,14 @@ with some detail left. It refuses a point that would tint the rest of the photo.
   always drawn again from the original. 0 clears a slider,
   `--crop original --crop-to 0,0,1,1` clears the crop, and `--fresh` starts over.
 - **Check detail with `--zoom X,Y`.** With `preview`, it shows that part of the
-  edited photo at full resolution, as `apply` would save it.
+  edited photo at full resolution, as `apply` would save it. X and Y are measured on
+  the picture as shown, after any crop, and not on the whole photo as `--crop-to` is.
 - **Show the change with `--compare`.** With `preview`, it puts the original and
   the edit in one picture.
 - **Go on from a preview with `--draft ID`.** Each `preview` prints a draft id.
   `apply --draft ID` saves exactly what it drew, and another `preview` can add
-  to it. `--draft latest` is the last one of that photo. The host keeps the last
+  to it. `--draft latest` is the last one of that photo. A `preview` of only an id shows what is
+  saved, and names the last draft when that is something else. The host keeps the last
   400 you used, until it quits.
 - **Small faces are drawn larger below a `preview`**, to check eyes, focus, and skin.
 - **Other edits are safe.** A photo edited in Photos or another app fails with

@@ -276,6 +276,11 @@ public struct EditCommand: Sendable, Equatable {
         drafted ?? (fresh ? nil : current?.version) ?? EditVersion()
     }
 
+    /// Whether it asks for a picture of the photo as it is saved, and no change.
+    public var isLook: Bool {
+        action == .preview && draft == nil && !fresh && changes.isEmpty && layers.isEmpty && cropTo == nil && neutral == nil
+    }
+
     /// The record this command leaves on the photo; nil means the original.
     /// `drafted` is what the draft it names drew, `ready` what the photo offers.
     public func outcome(
@@ -316,6 +321,8 @@ public struct EditPayload: Sendable, Equatable, Codable {
     public var previewBase64: String?
     /// Names what `preview` drew, for the next preview or `apply`.
     public var draft: String?
+    /// The draft before it, when that was not saved and this one does not go on from it.
+    public var unsavedDraft: String?
     /// How much of the photo the highlighted layer covers, 0...1.
     public var coverage: Double?
     /// What straighten and crop leave: the saved picture's width and height,
@@ -337,7 +344,7 @@ public struct EditPayload: Sendable, Equatable, Codable {
     /// `highlight` names the layer to give the areas of; `status` gives them all.
     public init(
         id: Int, localIdentifier: String, action: EditAction, edit: String, record: EditRecord?, saved: Bool, preview: Data? = nil,
-        draft: String? = nil, coverage: Double? = nil, highlight: String? = nil, cropped: (size: CGSize, kept: Double, box: [Double])? = nil, cropCutsArea: Bool = false,
+        draft: String? = nil, unsavedDraft: String? = nil, coverage: Double? = nil, highlight: String? = nil, cropped: (size: CGSize, kept: Double, box: [Double])? = nil, cropCutsArea: Bool = false,
         ready: [ReadyLayer]? = nil, burntOut: (coverage: Double, middle: [Double])? = nil,
         skin: [SkinNote] = []
     ) {
@@ -351,6 +358,7 @@ public struct EditPayload: Sendable, Equatable, Codable {
         self.saved = saved
         previewBase64 = preview?.base64EncodedString()
         self.draft = draft
+        self.unsavedDraft = unsavedDraft
         self.coverage = coverage
         croppedSize = cropped.map { [Int($0.size.width), Int($0.size.height)] }
         kept = cropped?.kept

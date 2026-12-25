@@ -381,7 +381,7 @@ def _view_props() -> dict[str, Any]:
         ),
         "zoomX": {
             "type": "number",
-            "description": "With zoomY, 0-1 from the top left: show the part around this point at full resolution.",
+            "description": "With zoomY, 0-1 from the top left of the picture as shown, after any crop: show the part around this point at full resolution.",
             "minimum": 0,
             "maximum": 1,
         },

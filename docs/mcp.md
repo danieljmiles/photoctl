@@ -175,8 +175,10 @@ is too small to print on a full page. `neutral` is a point on something white or
 shows the original and the edit in one picture. `highlight` returns only the layer it shows.
 
 A preview with only `asset_id` starts at the edit that is saved, and lists `readyLayers`, the parts of the
-photo a layer can use by name alone. Every further preview goes on from the last one of that photo. Pass a `draft`
-to go back to an earlier one, and to save. The host keeps the last 400 drafts used, until it quits.
+photo a layer can use by name alone. Every further preview goes on from the last one of that photo. When a draft
+of the photo was not saved, the look with only `asset_id` names it in `note`. Pass a `draft`
+to go back to an earlier one, and to save. `zoomX` and `zoomY` are measured on the picture as shown, after any
+crop, and areas and `cropTo` on the whole photo. The host keeps the last 400 drafts used, until it quits.
 Small faces are drawn larger below the photo. `burntOut` says how much of the picture the edit turned
 white where the original had detail, and where; it is left out when there is none to speak of.
 `skin` names each face whose skin has a color skin does not have in plain light, such as pink or gray, and

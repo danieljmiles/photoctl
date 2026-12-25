@@ -82,6 +82,8 @@ def _answer(action: str, result: dict[str, Any]) -> dict[str, Any]:
     if action == "apply":
         return {"saved": result["saved"]}
     answer = {"draft": result.get("draft")}
+    if unsaved := result.get("unsavedDraft"):
+        answer["note"] = f"This is the photo as it is saved. Your last preview, draft {unsaved}, is not saved: pass it to go on from it."
     if "ready" in result:
         answer["readyLayers"] = ready_layers(result)
     if "coverage" in result:
