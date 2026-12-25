@@ -49,6 +49,9 @@ class ToolSpec:
     argv: ArgvBuilder | None = None
     #: False for export, which writes files, and for the edits that are saved.
     read_only: bool = True
+    #: True where a call can take something away: an edit, or a photo from an album.
+    #: Export never replaces a file, and a saved edit keeps the ones before it.
+    destructive: bool = False
     handler: Handler | None = None
     #: Listed and callable only while the user has editing turned on.
     editing: bool = False
@@ -78,8 +81,7 @@ class ToolSpec:
             "annotations": {
                 "title": self.title,
                 "readOnlyHint": self.read_only,
-                # Export never replaces a file, and an edit keeps the original.
-                "destructiveHint": False,
+                "destructiveHint": self.destructive,
                 "idempotentHint": self.read_only,
                 "openWorldHint": False,
             },
@@ -465,6 +467,7 @@ def _edit_schema() -> dict[str, Any]:
             "uncropped": boolean_prop("Show the uncropped photo, to read positions."),
             "compare": boolean_prop("Show the original and the edit in one picture."),
             **_view_props(),
+            "icloud": _ICLOUD,
         },
         required=["asset_id"],
     )
@@ -693,6 +696,7 @@ TOOLS: list[ToolSpec] = [
             {
                 "asset_id": ASSET_ID,
                 "draft": string_prop(max_length=20),
+                "icloud": _ICLOUD,
             },
             required=["asset_id", "draft"],
         ),
@@ -703,16 +707,18 @@ TOOLS: list[ToolSpec] = [
     ToolSpec(
         name="photoctl_edit_undo",
         title="Undo a Photo Edit",
-        description="Go back one PhotoCTL edit.",
+        description="Go back one PhotoCTL edit. There is no redo.",
         input_schema=object_schema(
             {
                 "asset_id": ASSET_ID,
                 "original": boolean_prop("Go back to the original."),
+                "icloud": _ICLOUD,
             },
             required=["asset_id"],
         ),
         handler=_edit_handler("undo"),
         read_only=False,
+        destructive=True,
         editing=True,
     ),
     ToolSpec(
@@ -738,6 +744,7 @@ TOOLS: list[ToolSpec] = [
         ),
         handler=_mark_handler,
         read_only=False,
+        destructive=True,
         editing=True,
     ),
     ToolSpec(

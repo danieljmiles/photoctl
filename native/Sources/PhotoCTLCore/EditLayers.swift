@@ -351,6 +351,17 @@ public struct EditVersion: Sendable, Equatable, Codable {
 
     public var isEmpty: Bool { settings.isEmpty && layers.isEmpty }
 
+    /// Whether every layer has what drawing it takes. A stored edit comes from
+    /// the library, so it is checked as a new one is.
+    var canBeDrawn: Bool {
+        layers.allSatisfy { layer in
+            (0...100).contains(layer.amount) && !layer.areas.isEmpty && layer.areas.allSatisfy { area in
+                (try? area.validate()) != nil && area.isResolved
+                    && (area.samples ?? []).allSatisfy { $0.count == 3 && $0.allSatisfy(\.isFinite) }
+            }
+        }
+    }
+
     /// `ready` is asked only for a new layer that names no areas.
     public func merging(
         _ changes: [String: Double], layers layerChanges: [LayerChange] = [], ready: () throws -> [ReadyLayer] = { [] }

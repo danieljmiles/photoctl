@@ -330,12 +330,12 @@ def test_the_listing_stays_small():
 
 @pytest.mark.parametrize("spec", TOOLS, ids=lambda spec: spec.name)
 def test_every_tool_declares_whether_it_writes(spec):
-    """Export writes new files, and an edit keeps the original: nothing is destructive."""
+    """Only undo and mark can take something away: an edit, or a photo from an album."""
     descriptor = spec.descriptor()
     assert descriptor["annotations"]["readOnlyHint"] is (
         spec.name not in {"photoctl_export", "photoctl_edit_apply", "photoctl_edit_undo", "photoctl_mark"}
     )
-    assert descriptor["annotations"]["destructiveHint"] is False
+    assert descriptor["annotations"]["destructiveHint"] is (spec.name in {"photoctl_edit_undo", "photoctl_mark"})
     assert descriptor["description"].strip()
 
 

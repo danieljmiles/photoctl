@@ -29,7 +29,7 @@ private let left = EditArea(.oval, feather: 0, box: [0, 0, 0.3, 1])
         let many = (0..<300).map { LayerChange("layer \($0)", areas: [left], settings: ["exposure": 0.1]) }
         let version = try EditVersion().merging([:], layers: many)
         #expect(version.layers.count == 300)
-        #expect(EditRecord.decode(try EditRecord(version).encoded(), formatIdentifier: EditRecord.formatIdentifier, formatVersion: EditRecord.formatVersion)?.version == version)
+        #expect(EditRecord.decode(try EditRecord(version).encoded().data, formatIdentifier: EditRecord.formatIdentifier, formatVersion: EditRecord.formatVersion)?.version == version)
     }
 
     @Test(arguments: [
@@ -82,16 +82,19 @@ private let left = EditArea(.oval, feather: 0, box: [0, 0, 0.3, 1])
         }
         var record = EditRecord(try version(1))
         for step in 2...10 { record = record.advanced(to: try version(step)) }
-        let data = try record.encoded()
+        let data = try record.encoded().data
         #expect(data.count < 30_000)
         let read = { EditRecord.decode($0, formatIdentifier: EditRecord.formatIdentifier, formatVersion: EditRecord.formatVersion) }
         #expect(read(data) == record)
-        let less = try #require(read(try record.encoded(maxBytes: data.count - 1)))
+        // What was left out is not counted as a version to go back to.
+        let fewer = try record.encoded(maxBytes: data.count - 1)
+        let less = try #require(read(fewer.data))
+        #expect(less == fewer.record && less.trimmed && !record.trimmed)
         #expect(less.version == record.version && less.history == Array(record.history.dropFirst()))
         #expect(throws: PhotoCTLError.self) { try record.encoded(maxBytes: 1000) }
         // A mask that is missing cannot be drawn, so the record is not ours to change.
         record.version.layers[0].areas[0].mask = nil
-        #expect(read(try record.encoded()) == nil)
+        #expect(read(try record.encoded().data) == nil)
     }
 
     @Test func aReplyNamesAreasOnlyForStatus() throws {

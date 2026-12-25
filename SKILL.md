@@ -7,7 +7,8 @@ description: Use when an agent needs to read Apple Photos through PhotoCTL (its 
 
 PhotoCTL reads Apple Photos through a signed background app, **PhotoCTL
 Capability Host**. Only that app holds Photos permission. The client never
-opens `Photos.sqlite`, and the host never calls PhotoKit write APIs.
+opens `Photos.sqlite`, and nothing in the library changes unless the user
+turned on editing.
 
 ## Choose an interface
 

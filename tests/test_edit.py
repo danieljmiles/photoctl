@@ -208,6 +208,16 @@ def test_the_preview_tool_returns_an_image(host):
     assert host.requests[-1]["settings"] == {"shadows": 20}
 
 
+def test_the_tools_download_unless_told_not_to(host):
+    for action, arguments in (("preview", {}), ("apply", {"draft": "1a2b"}), ("undo", {})):
+        for choice in ({}, {"icloud": True}, {"icloud": False}):
+            edit_result(action, {"asset_id": "42", **choice, **arguments})
+        assert [bool(request.get("allowNetwork")) for request in host.requests[-3:]] == [True, True, False]
+    # It is no change to the edit, so it does not go on from the last preview.
+    edit_result("preview", {"asset_id": "42", "icloud": False})
+    assert host.requests[-1].get("draft") is None
+
+
 def test_the_preview_tool_can_zoom(host):
     edit_result("preview", {"asset_id": "42", "zoomX": 0.25, "zoomY": 0.75})
     assert host.requests[-1]["zoom"] == [0.25, 0.75]

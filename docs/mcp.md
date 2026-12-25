@@ -163,8 +163,11 @@ editing on. Apps that already listed the tools may need to reconnect.
 | `photoctl_edit_undo` | `asset_id`, `original` | goes back one edit, or to the original |
 | `photoctl_mark` | `album`, `asset_ids`, `undo` | puts photos in the album To Delete, Best Photos, or To Retouch, or takes them out; deletes nothing |
 
-The last three are `readOnlyHint: false`, because they change the library, and
-`destructiveHint: false`, because the original stays. The sliders are those of
+The last three are `readOnlyHint: false`, because they change the library.
+`photoctl_edit_apply` is `destructiveHint: false`, because the original and the earlier
+edits stay. The other two are `destructiveHint: true`: undo has no redo, and `photoctl_mark`
+can take photos out of an album. Every app connected to PhotoCTL gets these tools, one on
+another device over [Tailscale](#connect-your-other-devices-tailscale) too. The sliders are those of
 [`photoctl edit`](commands.md#edit), and [layers](commands.md#layers) edit parts of
 the photo. In `settings`, `cropAspect` is a shape such as `4:5` and `cropTo` a box that has to stay in;
 PhotoCTL works out the crop, and returns its box, its size, how much of the photo it keeps, and a note when it
