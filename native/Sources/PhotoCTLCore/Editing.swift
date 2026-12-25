@@ -114,42 +114,55 @@ public struct EditRecord: Sendable, Equatable {
 
     public var version: EditVersion
     public var history: [EditVersion]
+    /// Whether versions older than `history` were dropped to keep this short.
+    /// The version before the oldest one is then not the original.
+    public var trimmed: Bool
 
-    public init(_ version: EditVersion, history: [EditVersion] = []) {
+    public init(_ version: EditVersion, history: [EditVersion] = [], trimmed: Bool = false) {
         self.version = version
         self.history = history
+        self.trimmed = trimmed
     }
 
     /// This record after `next` is applied, keeping today's version to go back to.
     public func advanced(to next: EditVersion) -> EditRecord {
-        EditRecord(next, history: Array((history + [version]).suffix(Self.maxHistory)))
+        let all = history + [version]
+        return EditRecord(next, history: Array(all.suffix(Self.maxHistory)), trimmed: trimmed || all.count > Self.maxHistory)
     }
 
     /// The version before this one, or nil when that is the original.
-    public func previous() -> EditRecord? {
-        guard let last = history.last else { return nil }
-        return EditRecord(last, history: Array(history.dropLast()))
+    public func previous() throws -> EditRecord? {
+        guard let last = history.last else {
+            guard !trimmed else {
+                throw PhotoCTLError.editFailed("PhotoCTL no longer has the version before this one. Go back to the original instead, or change the edit.")
+            }
+            return nil
+        }
+        return EditRecord(last, history: Array(history.dropLast()), trimmed: trimmed)
     }
 
     /// A property list, because it holds the masks as they are.
     private struct Stored: Codable {
         var version: EditVersion
         var history: [EditVersion]
+        var trimmed: Bool
 
-        init(_ record: EditRecord) { (version, history) = (record.version, record.history) }
+        init(_ record: EditRecord) { (version, history, trimmed) = (record.version, record.history, record.trimmed) }
 
         init(from decoder: any Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
             version = try values.decode(EditVersion.self, forKey: .version)
             history = try values.decode([EditVersion].self, forKey: .history)
+            trimmed = try values.decodeIfPresent(Bool.self, forKey: .trimmed) ?? (history.count >= EditRecord.maxHistory)
         }
 
-        enum CodingKeys: String, CodingKey { case version, history, masks }
+        enum CodingKeys: String, CodingKey { case version, history, trimmed, masks }
 
         func encode(to encoder: any Encoder) throws {
             var values = encoder.container(keyedBy: CodingKeys.self)
             try values.encode(version, forKey: .version)
             try values.encode(history, forKey: .history)
+            try values.encode(trimmed, forKey: .trimmed)
             // Last: writing the layers is what fills it.
             try values.encode((encoder.userInfo[EditMasks.key] as? EditMasks)?.all ?? [:], forKey: .masks)
         }
@@ -158,19 +171,21 @@ public struct EditRecord: Sendable, Equatable {
     private struct StoredMasks: Decodable { var masks: [String: Data] }
 
     /// Photos expects a short description of an edit, and syncs it. When this
-    /// one grows past `maxBytes`, the oldest versions go first.
-    public func encoded(maxBytes: Int = 1_000_000) throws -> Data {
+    /// one grows past `maxBytes`, the oldest versions go first. Returns what is
+    /// left with its data.
+    public func encoded(maxBytes: Int = 1_000_000) throws -> (record: EditRecord, data: Data) {
         var record = self
         while true {
             let encoder = PropertyListEncoder()
             encoder.outputFormat = .binary
             encoder.userInfo[EditMasks.key] = EditMasks()
             let data = try encoder.encode(Stored(record))
-            if data.count <= maxBytes { return data }
+            if data.count <= maxBytes { return (record, data) }
             guard !record.history.isEmpty else {
                 throw PhotoCTLError.editFailed("This edit is too large to store with the photo. Use fewer layers, or simpler outlines.")
             }
             record.history.removeFirst()
+            record.trimmed = true
         }
     }
 
@@ -182,9 +197,9 @@ public struct EditRecord: Sendable, Equatable {
         let decoder = PropertyListDecoder()
         decoder.userInfo[EditMasks.key] = EditMasks(table.masks)
         guard let stored = try? decoder.decode(Stored.self, from: data),
-              ([stored.version] + stored.history).allSatisfy({ $0.layers.allSatisfy { $0.areas.allSatisfy(\.isResolved) } })
+              ([stored.version] + stored.history).allSatisfy(\.canBeDrawn)
         else { return nil }
-        return EditRecord(stored.version, history: stored.history)
+        return EditRecord(stored.version, history: stored.history, trimmed: stored.trimmed)
     }
 }
 
@@ -272,7 +287,7 @@ public struct EditCommand: Sendable, Equatable {
         case .revert:
             return nil
         case .undo:
-            return current?.previous()
+            return try current?.previous()
         case .preview, .apply:
             let next = try base(from: current, drafted: drafted).merging(changes, layers: layers, ready: ready)
             // A preview may start with the photo as it is.

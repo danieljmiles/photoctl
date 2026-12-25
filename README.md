@@ -2,9 +2,9 @@
 
 # PhotoCTL
 
-PhotoCTL gives you – and your AI agents – read-only access to Apple Photos. You can browse albums, search your library, inspect each photo's metadata, preview images right in the terminal, find files you imported twice, and copy originals out of Photos. You can do all of this from Terminal or from Claude, Codex, Grok Build, Antigravity, and other AI apps.
+PhotoCTL gives you – and your AI agents – access to Apple Photos, read-only unless you turn on editing. You can browse albums, search your library, inspect each photo's metadata, preview images right in the terminal, find files you imported twice, and copy originals out of Photos. You can do all of this from Terminal or from Claude, Codex, Grok Build, Antigravity, and other AI apps.
 
-My Photos library holds over 46,000 photos and nearly 2,000 videos. I wanted my agents to work with it the way I do: find the screenshot with a boarding pass in it, look at an image before deciding what to do with it, or pull out an original file for an article. Photos doesn't let other apps do any of this without a permission of their own, and I didn't want to hand one to every agent and terminal on my Mac. Most of all, I wanted a guarantee that nothing would ever change my library. **PhotoCTL is read-only by design**: it can't edit, favorite, import, or delete anything in Photos.
+My Photos library holds over 46,000 photos and nearly 2,000 videos. I wanted my agents to work with it the way I do: find the screenshot with a boarding pass in it, look at an image before deciding what to do with it, or pull out an original file for an article. Photos doesn't let other apps do any of this without a permission of their own, and I didn't want to hand one to every agent and terminal on my Mac. Most of all, I wanted a guarantee that nothing would ever change my library. **PhotoCTL is read-only until you say otherwise**: it can't favorite, import, or delete anything in Photos, and editing is off until you turn it on. An edit never touches the original.
 
 Everything goes through **PhotoCTL Capability Host**, a small signed app that holds the Photos permission. You grant access to that one app, and Terminal, scripts, and AI apps all use it. None of them need permissions of their own, and PhotoCTL never asks for Full Disk Access.
 
@@ -36,7 +36,7 @@ export PATH="$PATH:$HOME/bin"
 
 Setup asks for up to two permissions, both for 'PhotoCTL Capability Host':
 
-- **Photos** lets PhotoCTL read your library. System Settings will call this 'Read and Write' access. That's because Apple's PhotoKit framework has no read-only option for the whole library. PhotoCTL only calls the read APIs.
+- **Photos** lets PhotoCTL read your library. System Settings will call this 'Read and Write' access. That's because Apple's PhotoKit framework has no read-only option for the whole library. PhotoCTL only calls the read APIs, unless you turn on editing.
 - **Automation for Photos** (optional) lets PhotoCTL ask the Photos app what you've selected, for `photoctl selection`. Nothing else needs it.
 
 Never grant Photos access to Terminal, Python, or an AI app; if an agent asks you to, it's wrong. When setup is done, check everything with:

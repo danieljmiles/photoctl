@@ -76,16 +76,45 @@ import UniformTypeIdentifiers
         for step in 2...50 { record = record.advanced(to: EditVersion(settings: try EditSettings(["exposure": Double(step) / 100]))) }
         #expect(record.history.count == EditRecord.maxHistory)
         #expect(record.history.last?.settings["exposure"] == 0.49)
+        // The oldest version kept is not the original, so undo must not go there.
+        let undo = EditCommand(action: .undo)
+        for _ in 1...EditRecord.maxHistory { record = try #require(try undo.outcome(from: record)) }
+        #expect(record.history.isEmpty && record.trimmed)
+        #expect(throws: PhotoCTLError.self) { try undo.outcome(from: record) }
+        #expect(try EditCommand(action: .revert).outcome(from: record) == nil)
     }
 
     @Test func onlyPhotoCTLsOwnRecordIsRead() throws {
         let record = EditRecord(EditVersion(settings: try EditSettings(["exposure": 1])), history: [EditVersion(settings: try EditSettings(["tint": 5]))])
-        let data = try record.encoded()
+        let data = try record.encoded().data
         let id = EditRecord.formatIdentifier, version = EditRecord.formatVersion
         #expect(EditRecord.decode(data, formatIdentifier: id, formatVersion: version) == record)
         #expect(EditRecord.decode(data, formatIdentifier: "com.apple.photo", formatVersion: version) == nil)
         #expect(EditRecord.decode(data, formatIdentifier: id, formatVersion: "2") == nil)
         #expect(EditRecord.decode(Data("{}".utf8), formatIdentifier: id, formatVersion: version) == nil)
+    }
+
+    /// A record is read from the library, where anything could have written it.
+    /// One that cannot be drawn used to stop the host.
+    @Test func aDamagedRecordIsNotRead() throws {
+        func reads(_ area: [String: Any], amount: Double = 100, exposure: Double = 1) throws -> Bool {
+            let layer: [String: Any] = ["name": "a", "amount": amount, "settings": ["exposure": exposure], "areas": [area]]
+            let data = try PropertyListSerialization.data(fromPropertyList: [
+                "version": ["settings": [String: Double](), "layers": [layer]] as [String: Any], "history": [Any](), "masks": [String: Data](),
+            ] as [String: Any], format: .binary, options: 0)
+            return EditRecord.decode(data, formatIdentifier: EditRecord.formatIdentifier, formatVersion: EditRecord.formatVersion) != nil
+        }
+        let oval: [String: Any] = ["kind": "oval", "box": [0.2, 0.2, 0.5, 0.5]]
+        #expect(try reads(oval))
+        #expect(try reads(["kind": "color", "points": [[0.5, 0.5]], "samples": [[0.5, 0.5, 0.5]]]))
+        #expect(try !reads(oval, amount: 900))
+        #expect(try !reads(oval, exposure: 90))
+        for bad: [String: Any] in [
+            ["kind": "linear"], ["kind": "oval"], ["kind": "brush", "points": [[0.5]], "size": 0.1],
+            ["kind": "color", "points": [[0.5, 0.5]], "samples": [[0.5]]],
+        ] {
+            #expect(try !reads(bad), "\(bad)")
+        }
     }
 
     @Test func editingIsOffUntilTurnedOn() throws {
@@ -347,6 +376,26 @@ import UniformTypeIdentifiers
         #expect(light(CameraPicture.mix(gray(0), shot: gray(0.0005), edited: gray(0.008))) > 0.006)
         // Brighter than white stays so, for HDR.
         #expect(light(CameraPicture.mix(gray(1), shot: gray(1), edited: gray(3))) > 2.9)
+    }
+
+    /// A saved edit has no transparency, so what was clear would come out black.
+    @Test(arguments: [(0.0, false), (0.5, false), (1.0, true)] as [(CGFloat, Bool)])
+    func aPictureWithTransparentPartsIsRefused(_ alpha: CGFloat, _ opens: Bool) throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let context = try #require(CGContext(
+            data: nil, width: 200, height: 100, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(CGColor(gray: 0.5, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 200, height: 100))
+        context.clear(CGRect(x: 0, y: 0, width: 5, height: 5))
+        context.setFillColor(CGColor(gray: 0.5, alpha: alpha))
+        context.fill(CGRect(x: 0, y: 0, width: 5, height: 5))
+        let file = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(file, try #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(file))
+        if opens { _ = try PhotoOriginal(url) } else { #expect(throws: PhotoCTLError.self) { try PhotoOriginal(url) } }
     }
 
     @Test func theSizeIsThatOfTheSavedPicture() throws {

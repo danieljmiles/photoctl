@@ -286,7 +286,6 @@ def _add_output_flags(parser: argparse.ArgumentParser, *, previews: bool, icloud
         metavar="PIXELS",
         help=shown(f"Longest side of the preview (1-{DEFAULT_IMAGE_WIDTH}, default {DEFAULT_IMAGE_WIDTH})"),
     )
-    parser.add_argument("--zoom", type=zoom_type, metavar="X,Y", help=shown(ZOOM_HELP))
     parser.add_argument(
         "--image-mode",
         dest="image_mode",

@@ -21,6 +21,19 @@ struct PhotoOriginal {
         isRAW = (CGImageSourceGetType(source) as String?).flatMap { UTType($0) }?.conforms(to: .rawImage) ?? false
         let all = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
         size = CGSize(width: all[kCGImagePropertyPixelWidth] as? Int ?? 0, height: all[kCGImagePropertyPixelHeight] as? Int ?? 0)
+        guard all[kCGImagePropertyHasAlpha] as? Bool != true || !Self.isSeeThrough(url) else {
+            throw PhotoCTLError.unsupported("PhotoCTL does not edit pictures with transparent parts: the edit would fill them in.")
+        }
+    }
+
+    /// Whether any part of the picture is transparent. Many pictures have room
+    /// for transparency and use none.
+    private static func isSeeThrough(_ url: URL) -> Bool {
+        guard let picture = CIImage(contentsOf: url) else { return false }
+        let least = picture.applyingFilter("CIAreaMinimumAlpha", parameters: [kCIInputExtentKey: CIVector(cgRect: picture.extent)])
+        var pixel = [UInt8](repeating: 255, count: 4)
+        Canvas.context.render(least, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
+        return pixel[3] < 250
     }
 
     /// The upright picture, from (0, 0). `side` draws it smaller, much faster.

@@ -14,7 +14,7 @@ extension LivePhotoLibrary {
             let asset = try asset(for: token)
             try Self.requireEditable(asset)
             let row = try mappedSnapshot(asset, includeResources: false).row
-            let (owner, stored) = Self.owner(of: asset)
+            let (owner, stored) = try Self.owner(of: asset, allowNetwork: command.allowNetwork)
             func payload(_ owner: EditOwner, record: EditRecord?, saved: Bool = false) -> EditPayload {
                 EditPayload(id: row.id, localIdentifier: row.localIdentifier, action: command.action, edit: owner.rawValue, record: record, saved: saved)
             }
@@ -31,6 +31,12 @@ extension LivePhotoLibrary {
             }
 
             if command.action == .status { return payload(owner, record: stored) }
+
+            // Photos removes an edit by itself, so this needs no original.
+            if command.action == .undo || command.action == .revert, try command.outcome(from: stored) == nil {
+                try Self.save(asset, owner: owner, stored: stored, allowNetwork: command.allowNetwork, cancelled: cancelled) { $0.revertAssetContentToOriginal() }
+                return payload(.none, record: nil, saved: true)
+            }
 
             let (input, current) = try Self.input(for: asset, allowNetwork: command.allowNetwork)
             guard current == stored else { throw PhotoCTLError.editedElsewhere }
@@ -70,10 +76,7 @@ extension LivePhotoLibrary {
                 }
             }
             let next = try command.outcome(from: current, drafted: drafted?.version, ready: ready)
-            guard var record = next else {
-                try Self.save(asset, owner: owner, stored: stored, cancelled: cancelled) { $0.revertAssetContentToOriginal() }
-                return payload(.none, record: nil, saved: true)
-            }
+            guard var record = next else { throw PhotoCTLError.editFailed("There is no edit to save.") }
             if command.action == .apply, record == current {
                 return payload(owner, record: current)
             }
@@ -109,7 +112,7 @@ extension LivePhotoLibrary {
                     ready: drafted == nil ? ready.filter { !used.contains($0.name) } : nil, burntOut: check?.burnt, skin: Array(skin)
                 )
             }
-            let data = try record.encoded()
+            let (kept, data) = try record.encoded()
             let renderer = EditRenderer(original, version: record.version)
 
             let output = PHContentEditingOutput(contentEditingInput: input)
@@ -124,8 +127,8 @@ extension LivePhotoLibrary {
             } else {
                 try renderer.write(to: output.renderedContentURL, type: .jpeg)
             }
-            try Self.save(asset, owner: owner, stored: stored, cancelled: cancelled) { $0.contentEditingOutput = output }
-            return payload(.photoctl, record: record, saved: true)
+            try Self.save(asset, owner: owner, stored: stored, allowNetwork: command.allowNetwork, cancelled: cancelled) { $0.contentEditingOutput = output }
+            return payload(.photoctl, record: kept, saved: true)
         }
     }
 
@@ -154,32 +157,42 @@ extension LivePhotoLibrary {
         guard !asset.mediaSubtypes.contains(.photoLive) else {
             throw PhotoCTLError.unsupported("PhotoCTL does not edit Live Photos: the edit would leave out the video.")
         }
+        guard asset.playbackStyle != .imageAnimated else {
+            throw PhotoCTLError.unsupported("PhotoCTL does not edit animated images: the edit would be a still picture.")
+        }
         guard asset.canPerform(.content) else {
             throw PhotoCTLError.unsupported("Photos does not allow edits to this photo.")
         }
     }
 
-    /// Whose edit the photo carries. Anything not plainly PhotoCTL's is `other`.
-    private static func owner(of asset: PHAsset) -> (EditOwner, EditRecord?) {
+    /// Whose edit the photo carries. Anything not plainly PhotoCTL's is `other`,
+    /// but one that could not be read is nobody's: that throws.
+    private static func owner(of asset: PHAsset, allowNetwork: Bool) throws -> (EditOwner, EditRecord?) {
         let resources = PHAssetResource.assetResources(for: asset)
         guard asset.hasAdjustments || resources.contains(where: { $0.type == .adjustmentData || $0.type == .fullSizePhoto }) else {
             return (.none, nil)
         }
         guard let item = resources.first(where: { $0.type == .adjustmentData }) else { return (.other, nil) }
-        let box = Box<Data>(Data())
+        let box = Box<Data>(Data()), failure = Box<Error?>(nil)
         let gate = DispatchSemaphore(value: 0)
         let options = PHAssetResourceRequestOptions()
-        // A few hundred bytes of settings, never the photo itself.
-        options.isNetworkAccessAllowed = true
+        options.isNetworkAccessAllowed = allowNetwork
         let request = PHAssetResourceManager.default().requestData(for: item, options: options, dataReceivedHandler: { chunk in
             box.update { $0.append(chunk) }
         }, completionHandler: { error in
-            if error != nil { box.update { $0 = Data() } }
+            failure.update { $0 = error }
             gate.signal()
         })
         guard gate.wait(timeout: .now() + waitTime(20)) == .success else {
             PHAssetResourceManager.default().cancelDataRequest(request)
-            return (.other, nil)
+            throw PhotoCTLError.deadlineExceeded("Photos did not return this photo's edit in time, so PhotoCTL cannot tell whose it is. Try again.")
+        }
+        if let error = failure.value {
+            let known = error as NSError
+            if !allowNetwork, known.domain == PHPhotosErrorDomain, known.code == PHPhotosError.Code.networkAccessRequired.rawValue {
+                throw PhotoCTLError.cloudOnly("This photo's edit is only in iCloud. Use --icloud to download it.")
+            }
+            throw PhotoCTLError.editFailed("PhotoCTL could not read this photo's edit, so it cannot tell whose it is: \(PreviewJPEG.reason(for: error, allowNetwork: allowNetwork))")
         }
         guard let plist = try? PropertyListSerialization.propertyList(from: box.value, format: nil) as? [String: Any],
               let record = EditRecord.decode(
@@ -227,6 +240,7 @@ extension LivePhotoLibrary {
         _ asset: PHAsset,
         owner: EditOwner,
         stored: EditRecord?,
+        allowNetwork: Bool,
         cancelled: () -> Bool,
         _ change: @escaping (PHAssetChangeRequest) -> Void
     ) throws {
@@ -237,7 +251,7 @@ extension LivePhotoLibrary {
         guard let fresh = PhotoKitExact.asset(forLocalIdentifier: asset.localIdentifier) else {
             throw PhotoCTLError.notFound("The photo is no longer in the library.")
         }
-        guard Self.owner(of: fresh) == (owner, stored), fresh.modificationDate == asset.modificationDate else {
+        guard fresh.modificationDate == asset.modificationDate, try Self.owner(of: fresh, allowNetwork: allowNetwork) == (owner, stored) else {
             throw PhotoCTLError.editFailed("The photo changed while PhotoCTL was drawing the edit. Nothing was saved; try again.")
         }
         do {

@@ -208,8 +208,15 @@ def test_the_preview_tool_returns_an_image(host):
     assert host.requests[-1]["settings"] == {"shadows": 20}
 
 
+def test_only_edit_preview_takes_zoom(capsys):
+    """The commands that list photos offered it, and the host then refused it."""
+    for command in (["show", "42"], ["search", "dog"], ["recent"]):
+        assert main([*command, "--images", "--zoom", "0.5,0.5"]) == 2
+        assert "--zoom" in capsys.readouterr().err
+
+
 def test_the_tools_download_only_when_told_to(host):
-    for action, arguments in (("preview", {}), ("apply", {"draft": "1a2b"})):
+    for action, arguments in (("preview", {}), ("apply", {"draft": "1a2b"}), ("undo", {})):
         edit_result(action, {"asset_id": "42", **arguments})
         edit_result(action, {"asset_id": "42", "icloud": True, **arguments})
         assert [bool(request.get("allowNetwork")) for request in host.requests[-2:]] == [False, True]

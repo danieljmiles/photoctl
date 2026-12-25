@@ -365,7 +365,7 @@ photoctl edit off
 | `status ID` | The settings and layers on the photo, and whose edit it is |
 | `preview ID --out FILE` | Draws the edit as a JPEG. Saves nothing in Photos |
 | `apply ID` | Saves the edit on the photo |
-| `undo ID` | Goes back one PhotoCTL edit, up to 20 |
+| `undo ID` | Goes back one PhotoCTL edit, up to 20. Past those it stops, and `revert` is left |
 | `revert ID` | Removes PhotoCTL's edits and shows the original |
 
 A `preview` without settings shows the photo as it is and lists its
@@ -410,8 +410,14 @@ with some detail left. It refuses a point that would tint the rest of the photo.
   and changes in light and color from the RAW data. Photos on a Mac can show an
   upright RAW a little darker, because it develops those itself. On macOS 15
   or later an edit of a photo with an HDR gain map keeps its HDR.
-- **Not supported:** Live Photos and videos.
-- **No photo is downloaded** without `--icloud`.
+- **Not supported:** videos, Live Photos, animated images, and pictures with
+  transparent parts, because the edit would lose what makes them so. Portrait
+  blur that Photos keeps as an edit counts as one, so that photo fails with
+  `edited_elsewhere`.
+- **Nothing is downloaded** without `--icloud`, neither the original nor an edit
+  that is still in iCloud.
+- **A saved picture is checked first.** PhotoCTL compares it with a smaller drawing
+  of the edit and saves nothing when a large part is wrong. A small fault can pass.
 
 #### Layers
 
@@ -482,7 +488,8 @@ photoctl mark delete 44 --undo
 Puts up to 100 photos in an album, which it makes when there is none, and `--undo`
 takes them out. There are three, and it fills no other: `delete` is To Delete, `best`
 is Best Photos, and `retouch` is To Retouch, for photos with something in them that
-only a retouching app can remove. It deletes nothing: open the album in Photos, on any
+only a retouching app can remove. An album of that name you made yourself is used
+too, so `--undo` can take out a photo you put there. It deletes nothing: open the album in Photos, on any
 of your devices, and decide there. `delete` leaves favorites alone. All need
 `photoctl edit on`.
 

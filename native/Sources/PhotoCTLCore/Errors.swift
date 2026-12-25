@@ -143,7 +143,7 @@ public enum PhotoCTLError: Error, Equatable, Sendable {
         case .editingOff:
             return "Editing is off. The user can turn it on with `photoctl edit on`."
         case .editedElsewhere:
-            return "This photo already has an edit PhotoCTL did not make. PhotoCTL never replaces or removes another app's edit. The user can revert it in Photos first."
+            return "This photo already has an edit PhotoCTL did not make. PhotoCTL never replaces or removes another app's edit. The user can revert it in Photos first, which deletes that edit."
         case .editFailed(let detail):
             return detail
         }

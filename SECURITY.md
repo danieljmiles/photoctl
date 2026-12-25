@@ -44,6 +44,9 @@ photos. Those verbs fail with `code: "read_only"`.
   creating `editing-enabled` in the support directory. The host checks for that
   file on every request, and no MCP tool can create it. Another process running
   as you can: this is a guard against mistakes, not a sandbox.
+- It is on for every app connected to PhotoCTL, including those on other devices
+  over Tailscale or a proxy of yours. Anyone who holds the endpoint's token can then
+  edit and mark photos. Uninstalling turns it off.
 - It uses `PHContentEditingOutput`, so Photos keeps the original. The settings
   are stored with the photo, along with up to 20 earlier versions of them. So
   are the areas its layers cover, as small gray pictures, which can show the
@@ -51,10 +54,14 @@ photos. Those verbs fail with `code: "read_only"`.
 - Areas are found on this Mac with Apple's Vision. The first use of `object`
   asks macOS to download Apple's model; the photo is not sent anywhere.
 - A photo with an edit PhotoCTL did not make is refused with
-  `edited_elsewhere`, checked again just before saving.
+  `edited_elsewhere`, checked again just before saving. When the edit cannot be
+  read, nothing is saved either.
+- A picture is compared with a smaller drawing of the edit before it is saved.
+  This catches a large part drawn wrong, not a small one.
 
 `mark` puts photos in the album To Delete, Best Photos, or To Retouch, or takes them
-out. It needs the same switch, fills no other album, and deletes nothing.
+out. It needs the same switch, fills no other album, and deletes nothing. It uses an
+album of that name the user already has.
 
 `performChanges` appears in two source files, `LivePhotoLibrary+Edit.swift` and
 `LivePhotoLibrary+Mark.swift`; a test enforces it.

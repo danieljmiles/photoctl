@@ -47,6 +47,9 @@ class ToolSpec:
     argv: ArgvBuilder | None = None
     #: False for export, which writes files, and for the edits that are saved.
     read_only: bool = True
+    #: True where a call can take something away: an edit, or a photo from an album.
+    #: Export never replaces a file, and a saved edit keeps the ones before it.
+    destructive: bool = False
     handler: Handler | None = None
     #: Listed and callable only while the user has editing turned on.
     editing: bool = False
@@ -68,8 +71,7 @@ class ToolSpec:
             "annotations": {
                 "title": self.title,
                 "readOnlyHint": self.read_only,
-                # Export never replaces a file, and an edit keeps the original.
-                "destructiveHint": False,
+                "destructiveHint": self.destructive,
                 "idempotentHint": self.read_only,
                 "openWorldHint": False,
             },
@@ -721,16 +723,18 @@ TOOLS: list[ToolSpec] = [
     ToolSpec(
         name="photoctl_edit_undo",
         title="Undo a Photo Edit",
-        description="Go back one PhotoCTL edit.",
+        description="Go back one PhotoCTL edit. There is no redo.",
         input_schema=object_schema(
             {
                 "asset_id": ASSET_ID,
                 "original": boolean_prop("Go back to the original."),
+                "icloud": boolean_prop("Allow downloading the original from iCloud. Ask the user first."),
             },
             required=["asset_id"],
         ),
         handler=_edit_handler("undo"),
         read_only=False,
+        destructive=True,
         editing=True,
     ),
     ToolSpec(
@@ -756,6 +760,7 @@ TOOLS: list[ToolSpec] = [
         ),
         handler=_mark_handler,
         read_only=False,
+        destructive=True,
         editing=True,
     ),
     ToolSpec(
