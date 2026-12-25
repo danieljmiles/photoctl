@@ -9,13 +9,15 @@ enum HostCommands {
         var preview: Data?
         var previewError: HostPreviewError?
         var similar: [[Int]]?
+        var notes: [String: String]?
 
-        init(stdout: Data, stderr: Data = Data(), preview: Data? = nil, previewError: HostPreviewError? = nil, similar: [[Int]]? = nil) {
+        init(stdout: Data, stderr: Data = Data(), preview: Data? = nil, previewError: HostPreviewError? = nil, sheet: PhotoSheet? = nil) {
             self.stdout = stdout
             self.stderr = stderr
             self.preview = preview
             self.previewError = previewError
-            self.similar = similar
+            similar = sheet.flatMap { $0.similar.isEmpty ? nil : $0.similar }
+            notes = sheet.flatMap { $0.notes.isEmpty ? nil : $0.notes }
         }
     }
 
@@ -57,7 +59,7 @@ enum HostCommands {
         do {
             if let sheet {
                 let preview = try library.requestSheet(sheet, width: invocation.imageWidth, allowNetwork: invocation.iCloud)
-                return Output(stdout: stdout, stderr: stderr, preview: preview.jpeg, similar: preview.similar.isEmpty ? nil : preview.similar)
+                return Output(stdout: stdout, stderr: stderr, preview: preview.jpeg, sheet: preview)
             }
             let preview = try library.requestPreview(
                 token: token ?? "",

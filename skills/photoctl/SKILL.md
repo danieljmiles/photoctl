@@ -70,9 +70,11 @@ installation is already part of the authorized task.
   `preview` saves a derived JPEG and can replace its output file; prefer
   the MCP preview tool to inspect an image without saving a destination.
 - In the CLI, iCloud downloads require `--icloud`. Ask before enabling them
-  unless the user has already authorized them. The MCP tools fetch what a call
-  needs by themselves; only `photoctl_match` and `photoctl_duplicates` with
-  `verify` take `icloud: true`, and there you ask first.
+  unless the user has already authorized them. The MCP tools `photoctl_preview`
+  and `photoctl_export` fetch what they need by themselves. `photoctl_match` and
+  `photoctl_duplicates` with `verify` take `icloud: true`, and there you ask first.
+  An MCP search of what images show reads only what is on this Mac, unless the
+  user ran `photoctl mcp icloud-default on`.
   `resources` says whether each file is on this Mac (`locallyAvailable`)
   or only stored in iCloud (`inCloud` without it).
 - `--images` is for a human terminal, not an agent. Do not combine it with

@@ -508,8 +508,10 @@ def request_preview(
 
 def request_sheet(
     token: str | list[str], *, width: int, zoom: str | None = None, icloud: bool = False, timeout: float = 90
-) -> tuple[bytes, list[list[int]]]:
-    """The preview, and the ids in it that look like one scene, a group each."""
+) -> tuple[bytes, dict[str, Any]]:
+    """The preview and what the host says about it: `similar`, the ids that look
+    like one scene, a group each, and `notes`, by id, why a photo is missing or
+    what to know about how it is shown."""
 
     tokens = [token] if isinstance(token, str) else [str(item) for item in token]
     argv = ["show" if isinstance(token, str) else "lookup", "--images", "--image-width", str(width)]
@@ -551,7 +553,8 @@ def request_sheet(
             failure.get("message")
             or "Photos did not return a preview. Use --icloud if the original is only in iCloud.",
         )
-    return preview, response.get("previewSimilar") or []
+    about = {"similar": response.get("previewSimilar"), "notes": response.get("previewNotes")}
+    return preview, {name: value for name, value in about.items() if value}
 
 
 def request_export(

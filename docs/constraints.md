@@ -40,8 +40,8 @@ Rules:
 
 - PhotoCTL does not open `Photos.sqlite`, and nothing needs Full Disk
   Access. Do not add a database reader as a faster path.
-- Text in images and image labels come from Vision in the host, computed
-  when a query asks. Photos' own index is not public and is not read.
+- Text in images, image labels, small faces to enlarge, and which photos of a
+  sheet look alike come from Vision in the host, computed when a call asks. Photos' own index is not public and is not read.
 - The client and host talk over a same-user Unix socket (`0700` directory,
   `0600` socket, peer UID check) with versioned, length-prefixed JSON
   frames. A protocol mismatch fails closed.

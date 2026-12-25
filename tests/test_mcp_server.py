@@ -40,7 +40,7 @@ from photoctl.mcp.protocol import (
     PROTOCOL_VERSION_META,
     SERVER_INFO_META,
 )
-from photoctl.mcp.lean import result_text
+from photoctl.mcp.lean import AGENT_ICLOUD, CLI_ICLOUD, result_text
 from photoctl.mcp.results import envelope
 from photoctl.mcp.schema import validate_arguments
 from photoctl.mcp.server import Dispatcher
@@ -534,7 +534,7 @@ def asset_rows(count: int, *, pad: int = 200) -> list[dict]:
     """Rows shaped like the ones `recent --json` prints, at a real size."""
 
     return [
-        {"id": index, "filename": f"IMG_{index:05d}.JPG", "localIdentifier": "x" * pad}
+        {"id": index, "filename": f"IMG_{index:05d}.JPG", "localIdentifier": "x" * 20, "caption": "x" * pad}
         for index in range(count)
     ]
 
@@ -564,7 +564,7 @@ def test_an_oversized_row_set_keeps_whole_rows_and_counts_the_rest():
     assert 0 < result["returned"] < 400
     assert result["count"] == 400
     assert result["items"] == rows[: result["returned"]]
-    assert all(set(row) == {"id", "filename", "localIdentifier"} for row in result["items"])
+    assert all(set(row) == {"id", "filename", "localIdentifier", "caption"} for row in result["items"])
 
 
 def test_a_cut_row_set_stays_inside_the_byte_limit():
@@ -683,6 +683,38 @@ def test_a_list_keeps_what_tells_its_rows_apart():
     assert sent("photoctl_search", page) == {"items": [BRIEF], "count": 1, "nextCursor": "c"}
 
 
+def test_only_what_an_agent_is_sent_has_to_fit(executor, monkeypatch):
+    """Rows were cut by the size they had before the fields nobody reads were left out."""
+    rows = [{**ROW, "id": index} for index in range(300)]
+    monkeypatch.setattr(Executor, "_invoke", lambda self, argv, cancel: (0, json.dumps(rows), ""))
+    assert len(json.dumps(rows)) > 100_000
+    payload = executor.call_tool(TOOLS_BY_NAME["photoctl_search"], {"offset": 1, "limit": 300})
+    assert payload["truncated"] is False
+    text = result_text(payload, {})
+    assert len(json.loads(text)["items"]) == 300 and len(text) < 48_000
+
+
+def test_a_match_keeps_the_size_that_tells_a_resized_copy():
+    row = sent("photoctl_match", {"items": [{"match": "possible", "asset": ROW}]})["items"][0]["asset"]
+    assert (row["pixelWidth"], row["pixelHeight"]) == (8064, 6048)
+
+
+def test_a_list_sorted_by_one_date_and_filtered_by_another_keeps_both():
+    row = {**ROW, "modificationDate": "2026-09-27T10:00:00+02:00"}
+    brief = sent("photoctl_search", {"items": [row]}, {"sort": "modified", "added_since": "2026-09-01"})["items"][0]
+    assert {"modificationDate", "addedDate"} <= set(brief)
+
+
+def test_an_agent_learns_how_unread_images_can_be_read(repo_root):
+    """The host's advice is a flag an agent cannot pass."""
+    assert CLI_ICLOUD in (repo_root / "native/Sources/PhotoCTLCore/Browse.swift").read_text()
+    coverage = {"stoppedBy": "end", "complete": True, "unreadable": 3, "note": f"3 image(s) are unknown. {CLI_ICLOUD}"}
+    note = sent("photoctl_search", {"items": [], "coverage": coverage})["coverage"]["note"]
+    assert note == f"3 image(s) are unknown. {AGENT_ICLOUD}"
+    notice = json.dumps({"status": "notice", "code": "images_unreadable", "message": CLI_ICLOUD})
+    assert sent("photoctl_search", {"items": []}, stderr=notice)["notice"]["message"] == AGENT_ICLOUD
+
+
 def test_a_list_keeps_the_date_it_is_sorted_or_filtered_by():
     for arguments in ({"sort": "added"}, {"added_since": "2026-09-01"}):
         assert sent("photoctl_search", {"items": [ROW]}, arguments)["items"][0]["addedDate"] == ROW["addedDate"]
@@ -717,7 +749,9 @@ def test_run_answers_what_the_command_printed():
 
 def test_doctor_names_only_what_is_wrong():
     report = {"ok": False, "checks": [{"name": "a", "status": "ok"}, {"name": "b", "status": "fail", "fix": "do"}], "mcp": {"x": 1}}
-    assert sent("photoctl_doctor", report) == {"ok": False, "checks": [{"name": "b", "status": "fail", "fix": "do"}]}
+    # A failed check makes the command exit 1.
+    for exit_code in (0, 1):
+        assert sent("photoctl_doctor", report, exit_code=exit_code) == {"ok": False, "checks": [report["checks"][1]]}
 
 
 def test_a_failure_gives_its_code_and_message_and_a_notice_is_kept():

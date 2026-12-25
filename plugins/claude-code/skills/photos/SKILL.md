@@ -46,8 +46,9 @@ Never turn it on yourself.
 2. Compare each group, two to four at a time. They come back large, with small faces
    enlarged below each. Look for what editing cannot fix: focus, closed eyes,
    expression, timing, something in the way. Dull light or a tilt it can.
-   One labeled "small copy" could not be fetched, and is not out of focus.
-   "edited" means you see it with its edit.
+   "edited" means you see it with its edit. `notes` says what else to know: a
+   "small copy" could not be fetched and is not out of focus, and with "4 of 9
+   faces enlarged" the rest need a zoom.
 3. Keep the best of each group, and any with something of its own: a person, an
    expression, a view the others lack. Put the rest in `To Delete` with
    `photoctl_mark`. Of two you cannot tell apart, one goes. This only suggests:

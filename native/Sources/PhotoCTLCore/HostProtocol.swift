@@ -255,6 +255,9 @@ public struct HostRunResult: Sendable, Equatable, Codable {
     public var previewError: HostPreviewError?
     /// Ids of photos in the preview that look like one scene, a group each.
     public var previewSimilar: [[Int]]?
+    /// By the id asked for: why a photo is missing from the preview, or what to
+    /// know about how it is shown.
+    public var previewNotes: [String: String]?
 
     public init(
         exitCode: Int,
@@ -262,7 +265,8 @@ public struct HostRunResult: Sendable, Equatable, Codable {
         stderr: Data,
         preview: Data? = nil,
         previewError: HostPreviewError? = nil,
-        previewSimilar: [[Int]]? = nil
+        previewSimilar: [[Int]]? = nil,
+        previewNotes: [String: String]? = nil
     ) {
         status = "completed"
         protocolVersion = PhotoCTLInfo.protocolVersion
@@ -275,6 +279,7 @@ public struct HostRunResult: Sendable, Equatable, Codable {
         previewBase64 = preview?.base64EncodedString() ?? ""
         self.previewError = previewError
         self.previewSimilar = previewSimilar
+        self.previewNotes = previewNotes
     }
 }
 

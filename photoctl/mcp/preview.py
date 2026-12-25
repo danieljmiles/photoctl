@@ -75,11 +75,13 @@ def preview_result(arguments: dict[str, Any]) -> dict[str, Any]:
     except HostedBrokerError as error:
         return _failure(error, started, {"available": False})
     try:
-        data = request_preview(token, width=width, zoom=zoom, icloud=True)
+        data = request_preview(token, width=width, zoom=zoom, icloud=arguments.get("icloud") is not False)
     except HostedBrokerError as error:
         return _failure(error, started, {"available": False})
     size = jpeg_size(data)
     result = {"id": asset.get("id"), "width": size[0] if size else None, "height": size[1] if size else None}
+    if zoom is not None:
+        result["zoomed"] = True
     if asset.get("mediaType") == "video":
         result["kind"] = "videoFrame"
     elif asset.get("hasAdjustments"):
@@ -101,11 +103,11 @@ def sheet_result(arguments: dict[str, Any]) -> dict[str, Any]:
             raise HostedBrokerError("invalid_argument", "zoomX and zoomY need a single asset_id.")
         # Asked for less, faces came back too small to compare.
         width = max(int(arguments.get("width") or 0), COMPARE_WIDTHS.get(len(ids), 0)) or SHEET_WIDTH
-        data, similar = request_sheet(ids, width=width, icloud=True)
+        data, about = request_sheet(ids, width=width, icloud=arguments.get("icloud") is not False)
     except HostedBrokerError as error:
         return _failure(error, started, {"available": False})
     rows = [ids[start : start + SHEET_COLUMNS] for start in range(0, len(ids), SHEET_COLUMNS)]
-    result = {"rows": rows, **({"similar": similar} if similar else {})}
+    result = {"rows": rows, **about}
     envelope = result_envelope("photoctl_preview", 0, result, "", started)
     envelope["_content"] = [
         {"type": "image", "data": base64.b64encode(data).decode("ascii"), "mimeType": MIME_TYPE}
