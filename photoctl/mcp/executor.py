@@ -145,14 +145,20 @@ class Executor:
             offset=_row_offset(argv),
             max_offset=OFFSET_LIMITS.get(_verb(argv) or "", MAX_OFFSET),
         )
+        asked: int | None = None
         while payload["truncated"] and _is_cursor_page(payload["result"]) and payload["result"].get("returned"):
             # A cursor page too big for one result cannot be cut here: the
             # cursor it carries points past every row it read, and only the
             # host knows where a shorter page ends. Ask for as many rows as
             # fit, and hand back that page and its own cursor. A read that
             # reached the end had no cursor to leave room for, so that page
-            # can be too big as well. Each turn asks for fewer rows.
-            shorter = _with_limit(argv, int(payload["result"]["returned"]))
+            # can be too big as well. Each turn asks for fewer rows; a host
+            # that ignored the last limit is not asked again.
+            fits = int(payload["result"]["returned"])
+            if asked is not None and fits >= asked:
+                break
+            asked = fits
+            shorter = _with_limit(argv, asked)
             exit_code, stdout, stderr = self._work(cancel, self._invoke, shorter, cancel)
             payload = envelope(
                 tool=tool,

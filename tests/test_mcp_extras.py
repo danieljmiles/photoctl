@@ -177,6 +177,23 @@ def test_a_shorter_page_that_is_still_too_big_is_asked_for_again(monkeypatch, li
             assert page["nextCursor"].endswith(f"-{len(page['items'])}")
 
 
+def test_a_host_that_ignores_the_limit_is_not_asked_forever(monkeypatch, live_dispatcher):
+    """One worker runs every tool, so a loop that never ends blocks them all."""
+    asked = []
+
+    def handler(request):
+        asked.append(request["argv"])
+        assert len(asked) < 5, "still asking"
+        return ok_run(json.dumps({"items": [{"id": index, "name": "x" * 500} for index in range(200)],
+                                  "nextCursor": "after-200", "coverage": {"complete": False}}))
+
+    with FakeCapabilityHost(handler) as fake:
+        fake.install(monkeypatch)
+        payload = call(live_dispatcher, "photoctl_search", {"limit": 500})["structuredContent"]
+    # The cut page is still marked as cut, and carries no cursor that skips rows.
+    assert payload["truncated"] and "nextCursor" not in payload["result"]
+
+
 @pytest.mark.parametrize("limits", [["--limit", "100", "--limit", "500"],
                                     ["--limit=100", "--limit=500"]])
 def test_repeated_limits_do_not_defeat_cursor_page_recovery(monkeypatch, live_dispatcher, limits):
