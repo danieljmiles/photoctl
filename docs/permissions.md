@@ -26,7 +26,7 @@ add photos.
 ## What you must not grant
 
 Do not add Terminal, `python3`, a Python environment, Hermes, Codex, Claude,
-Grok Build, or any agent runtime to Photos. Those processes talk to the host
+Grok Build, Antigravity, or any agent runtime to Photos. Those processes talk to the host
 over a local socket. They do not need their own Photos permission.
 
 If an agent tells you to grant Photos to Terminal, ignore it. Run

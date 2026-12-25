@@ -538,7 +538,7 @@ if [[ "$BOOTSTRAP" != "1" ]]; then
     [[ "$FOUND_IN" != "none" ]] || echo "  $PATH_LINE"
     echo "  photoctl onboard"
     echo "  photoctl doctor --for-agent --json"
-    echo "  photoctl mcp install              # Claude Code, Codex, Grok Build, Claude Desktop"
+    echo "  photoctl mcp install              # Claude Code, Codex, Grok Build, Antigravity, Claude Desktop"
     echo "  photoctl mcp status"
     echo "  photoctl mcp install --client tailscale   # optional: other tailnet devices"
     if [[ "$FOUND_IN" == "none" ]]; then

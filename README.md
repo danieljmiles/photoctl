@@ -2,7 +2,7 @@
 
 # PhotoCTL
 
-PhotoCTL gives you – and your AI agents – read-only access to Apple Photos. You can browse albums, search your library, inspect each photo's metadata, preview images right in the terminal, find files you imported twice, and copy originals out of Photos. You can do all of this from Terminal or from Claude, Codex, Grok Build, and other AI apps.
+PhotoCTL gives you – and your AI agents – read-only access to Apple Photos. You can browse albums, search your library, inspect each photo's metadata, preview images right in the terminal, find files you imported twice, and copy originals out of Photos. You can do all of this from Terminal or from Claude, Codex, Grok Build, Antigravity, and other AI apps.
 
 My Photos library holds over 46,000 photos and nearly 2,000 videos. I wanted my agents to work with it the way I do: find the screenshot with a boarding pass in it, look at an image before deciding what to do with it, or pull out an original file for an article. Photos doesn't let other apps do any of this without a permission of their own, and I didn't want to hand one to every agent and terminal on my Mac. Most of all, I wanted a guarantee that nothing would ever change my library. **PhotoCTL is read-only by design**: it can't edit, favorite, import, or delete anything in Photos.
 
@@ -81,11 +81,11 @@ PhotoCTL includes an MCP server. MCP, or Model Context Protocol, is the standard
 
 ```bash
 photoctl mcp install           # every supported app on this Mac
-photoctl mcp install codex     # or one: claude-code, claude-desktop, codex, or grok-build
+photoctl mcp install codex     # or one: claude-code, claude-desktop, codex, grok-build, or antigravity
 photoctl mcp status            # which apps are connected
 ```
 
-Restart Claude Desktop, or start a new session in the other apps. They launch PhotoCTL on their own.
+Restart Claude Desktop or Antigravity, or start a new session in the other apps. They launch PhotoCTL on their own. The Gemini app for Mac can use local servers in some accounts, but you have to [add PhotoCTL in the app](docs/mcp.md#gemini-app-for-mac).
 
 ![The beach panorama PhotoCTL sent to Claude, open in Claude's image viewer](https://cdn.macstories.net/images/uploads/2026/11/10/photoctl-claude-preview-1794309151128-bb37866d12.png)
 

@@ -83,7 +83,9 @@ def _offer_selection(*, json_mode: bool) -> dict[str, Any]:
 
 
 def _connect_apps(*, json_mode: bool, yes: bool) -> dict[str, Any]:
-    from .mcp.installers import CLIENT_LABELS, claude_code_plugin, configured_ids, detected_ids, install_client
+    from .mcp.installers import (
+        CLIENT_LABELS, TURNED_OFF_NOTE, claude_code_plugin, configured_ids, detected_ids, install_client, turned_off,
+    )
 
     detected = detected_ids()
     installed = set(configured_ids())
@@ -104,7 +106,7 @@ def _connect_apps(*, json_mode: bool, yes: bool) -> dict[str, Any]:
         mcp["status"] = "none"
         mcp["message"] = (
             "No supported AI app was detected (Claude Code, Claude Desktop, "
-            f"Codex, Grok Build). Run `{_command()} mcp install` later."
+            f"Codex, Grok Build, Antigravity). Run `{_command()} mcp install` later."
         )
         if not json_mode:
             print()
@@ -115,8 +117,11 @@ def _connect_apps(*, json_mode: bool, yes: bool) -> dict[str, Any]:
         print()
         print("Connect your AI apps")
         for item in detected:
-            mark = " (already connected)" if item in installed else ""
+            off = item in installed and turned_off(item)
+            mark = " (already connected, but turned off)" if off else " (already connected)" if item in installed else ""
             print(f"  {CLIENT_LABELS.get(item, item)}{mark}")
+            if off:
+                print(f"    {TURNED_OFF_NOTE}")
     results: list[dict[str, Any]] = []
     for item in detected:
         name = CLIENT_LABELS.get(item, item)

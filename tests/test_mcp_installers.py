@@ -1,7 +1,7 @@
 """Writing and reading MCP client configs without losing anyone else's servers.
 
-Claude Desktop and Grok Build keep every MCP server in one JSON file. PhotoCTL
-adds its own entry to that file, so a mistake here costs the user every
+Claude Desktop, Grok Build and Antigravity keep every MCP server in one JSON file.
+PhotoCTL adds its own entry to that file, so a mistake here costs the user every
 other server they had configured.
 """
 
@@ -104,6 +104,7 @@ def test_status_reads_each_clients_own_config(home, monkeypatch):
     (home / "Library" / "Application Support" / "Claude").mkdir(parents=True)
 
     clients = {client["id"]: client for client in installers.status()["clients"]}
+    assert list(clients) == ["claude-code", "codex", "claude-desktop", "grok-build", "antigravity"]
     assert all(client["detected"] for client in clients.values())
     assert not any(client["configured"] for client in clients.values())
 
@@ -241,6 +242,7 @@ def test_with_no_app_detected_install_and_uninstall_change_nothing(home, monkeyp
     assert main(['mcp', 'uninstall', '--json']) == 0
     assert json.loads(capsys.readouterr().out)['clients'] == []
     assert not (home / '.cursor').exists()
+    assert not (home / '.gemini').exists()
     assert not (home / 'Library').exists()
 
 
@@ -320,3 +322,89 @@ def test_an_empty_claude_config_dir_means_the_default(home, monkeypatch):
     _plugin_settings(home)
     monkeypatch.setenv('CLAUDE_CONFIG_DIR', '')
     assert installers.claude_code_plugin() == 'photoctl@photoctl'
+
+
+# --- Antigravity -----------------------------------------------------------------
+
+
+def _antigravity_config(home, entry=None):
+    config = home / ".gemini" / "config" / "mcp_config.json"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    if entry is not None:
+        config.write_text(json.dumps({"mcpServers": {"other": {"command": "/x"}, "photoctl": entry}}), encoding="utf-8")
+    return config
+
+
+def test_antigravity_is_found_by_its_command_or_its_own_folders(home, monkeypatch):
+    monkeypatch.setattr(installers, "which", lambda name: None)
+    # Gemini CLI keeps its settings in ~/.gemini too.
+    (home / ".gemini").mkdir()
+    assert installers.detected_ids() == []
+    for folder in ("antigravity", "antigravity-cli"):
+        (home / ".gemini" / folder).mkdir()
+        assert installers.detected_ids() == ["antigravity"]
+        (home / ".gemini" / folder).rmdir()
+    monkeypatch.setattr(installers, "which", lambda name: "/x/agy" if name == "agy" else None)
+    assert installers.detected_ids() == ["antigravity"]
+
+
+def test_antigravity_connects_and_disconnects_through_its_shared_file(home, capsys):
+    from photoctl.cli import main
+
+    config = home / ".gemini" / "config" / "mcp_config.json"
+    assert main(["mcp", "install", "antigravity", "--dry-run"]) == 0
+    assert not config.exists()
+    _antigravity_config(home).touch()  # Antigravity can leave the file empty.
+    assert main(["mcp", "install", "antigravity"]) == 0
+    entry = json.loads(config.read_text())["mcpServers"]["photoctl"]
+    assert entry["args"] == ["mcp", "serve"] and os.path.isabs(entry["command"]) and set(entry) == {"command", "args"}
+    assert installers.configured_ids() == ["antigravity"]
+    assert installers.install_client("antigravity")["changed"] is False
+
+    _antigravity_config(home, entry)
+    assert main(["mcp", "uninstall", "antigravity"]) == 0
+    assert json.loads(config.read_text())["mcpServers"] == {"other": {"command": "/x"}}
+    assert installers.configured_ids() == [] and preferences.mcp_installed_clients() == []
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_antigravity_keeps_the_switches_a_person_set_and_nothing_else(home):
+    """Antigravity saves its switches inside the entry. Dropping them would
+    turn tools the person had turned off back on; keeping a remote address or
+    its token would leave an entry with two ways to start."""
+    switches = {"disabled": False, "enabledTools": ["photoctl_search"], "disabledTools": ["photoctl_export"],
+                "tools": {"photoctl_search": {"eager": True}}, "timeoutSeconds": 600}
+    config = _antigravity_config(home, {"serverUrl": "https://mac.example.ts.net/photoctl", "command": "/old",
+                                        "headers": {"Authorization": "Bearer x"}, "env": {"A": "1"}, **switches})
+    assert installers.install_client("antigravity")["ok"] is True
+    servers = json.loads(config.read_text())["mcpServers"]
+    launcher = str(installers.launcher_mod.launcher_path())
+    assert servers == {"other": {"command": "/x"}, "photoctl": {"command": launcher, "args": ["mcp", "serve"], **switches}}
+
+
+@pytest.mark.parametrize("text", ["{ not json", "[]", '{"mcpServers": []}'])
+def test_an_antigravity_file_photoctl_cannot_read_is_left_alone(home, text):
+    config = _antigravity_config(home)
+    config.write_text(text, encoding="utf-8")
+    assert installers.install_client("antigravity")["ok"] is False
+    assert config.read_text() == text and preferences.mcp_installed_clients() == []
+
+
+def test_photoctl_turned_off_in_antigravity_stays_off_and_every_command_says_so(home, monkeypatch, capsys):
+    """Status called it connected, although Antigravity offered none of the tools."""
+    from photoctl.cli import main
+    from photoctl.onboard import _connect_apps
+
+    monkeypatch.setattr(installers, "which", lambda name: None)
+    monkeypatch.setattr(installers.tailscale, "overview", lambda: {})
+    (home / ".gemini" / "antigravity").mkdir(parents=True)
+    config = _antigravity_config(home, {"command": "/old", "disabled": True})
+    assert main(["mcp", "install", "antigravity"]) == 0
+    assert "PhotoCTL is turned off in Antigravity" in capsys.readouterr().out
+    assert json.loads(config.read_text())["mcpServers"]["photoctl"]["disabled"] is True
+    for action in ("status", "doctor"):
+        assert main(["mcp", action]) == 0
+        assert "Antigravity:    connected, but turned off\n" in capsys.readouterr().out
+    assert installers.status()["clients"][-1]["disabled"] is True
+    _connect_apps(json_mode=False, yes=False)
+    assert "Antigravity (already connected, but turned off)\n" in capsys.readouterr().out

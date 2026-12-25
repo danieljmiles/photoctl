@@ -157,6 +157,7 @@ photoctl mcp install --client claude-code
 photoctl mcp install --client claude-desktop
 photoctl mcp install --client codex
 photoctl mcp install --client grok-build
+photoctl mcp install --client antigravity
 photoctl mcp status
 ```
 
@@ -201,3 +202,5 @@ alone when PhotoCTL was never added to it. To disconnect one app, name it,
 as in `photoctl mcp uninstall grok-build`.
 If you use the Claude Code plugin, remove it with
 `claude plugin uninstall photoctl@photoctl` before uninstalling PhotoCTL.
+If you added PhotoCTL to the [Gemini app for Mac](mcp.md#gemini-app-for-mac),
+remove it there too; `photoctl mcp uninstall` cannot.

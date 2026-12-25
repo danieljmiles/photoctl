@@ -13,10 +13,10 @@ from . import HTTP_DEFAULT_PORT, SERVER_NAME, SERVER_TITLE
 # builds this parser, and loading the catalog cost each of them about 5 ms.
 
 
-CLIENT_NAMES = ("claude-code", "claude-desktop", "codex", "grok-build", "tailscale")
+CLIENT_NAMES = ("claude-code", "claude-desktop", "codex", "grok-build", "antigravity", "tailscale")
 #: Grok Build was called Cursor until late 2026. The old name keeps working.
 CLIENT_ALIASES = {"cursor": "grok-build"}
-CLIENTS_HELP = "claude-code, claude-desktop, codex, grok-build, or tailscale (default: every app detected)"
+CLIENTS_HELP = "claude-code, claude-desktop, codex, grok-build, antigravity, or tailscale (default: every app detected)"
 NO_ENDPOINT = "No Tailscale endpoint yet. Run `photoctl mcp install tailscale` to create one."
 #: Copies stdin to the clipboard and marks it concealed, the nspasteboard.org
 #: type clipboard managers skip instead of recording. Universal Clipboard
@@ -147,7 +147,7 @@ def _unknown_client(clients: list[str]) -> int | None:
         return None
     emit_error(
         code="invalid_argument",
-        message=f"Unknown client {unknown}. Use claude-code, claude-desktop, codex, grok-build, or tailscale.",
+        message=f"Unknown client {unknown}. Use claude-code, claude-desktop, codex, grok-build, antigravity, or tailscale.",
     )
     return 2
 
@@ -237,7 +237,7 @@ def run_uninstall(args: argparse.Namespace, json_mode: bool) -> int:
         if not clients:
             payload["note"] = (
                 "No supported AI app was found, so nothing was changed. To disconnect one anyway, "
-                "name it: photoctl mcp uninstall claude-code (or claude-desktop, codex, grok-build, tailscale)."
+                "name it: photoctl mcp uninstall claude-code (or claude-desktop, codex, grok-build, antigravity, tailscale)."
             )
     results = [uninstall_client(client, dry_run=bool(getattr(args, "dry_run", False))) for client in clients]
     payload.update(ok=all(item.get("ok") for item in results), clients=results)
@@ -277,16 +277,20 @@ def run_status(json_mode: bool) -> int:
 
 def _print_connections(payload: dict[str, Any]) -> None:
     from . import tailscale as tailscale_mod
-    from .installers import CLIENT_LABELS
+    from .installers import CLIENT_LABELS, TURNED_OFF_NOTE
 
     for client in payload["clients"]:
         if client["configured"]:
             state = f"connected ({client['plugin']} plugin)" if client.get("plugin") else "connected"
+            if client.get("disabled"):
+                state = "connected, but turned off"
         else:
             state = "not connected" if client["detected"] else "not installed"
         print(f"  {CLIENT_LABELS[client['id']] + ':':16}{state}")
         if client.get("duplicate"):
             print("    Also connected directly, which is a duplicate. Run: photoctl mcp install --client claude-code")
+        if client.get("disabled"):
+            print(f"    {TURNED_OFF_NOTE}")
     print(f"  {'Tailscale:':16}{tailscale_mod.state_text(payload.get('tailscale') or {})}")
 
 

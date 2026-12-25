@@ -94,7 +94,7 @@ Favorited assets. Takes the shared filters except dates and
 | `--subtype KIND` | `screenshot`, `live`, `hdr`, `panorama`, `depth`, `slo-mo`, `timelapse`, `cinematic`, `raw`, or `spatial` |
 | `--favorite`, `--no-favorite` | Only favorites, or only the rest (`recent` and `search`) |
 | `--hidden` | Only hidden assets. They are left out otherwise. |
-| `--local` | Only assets that can be shown without a download |
+| `--local` | Only assets that can be shown without a download. For an edited one, that is the edited version |
 | `--in-cloud` | Only assets stored in iCloud. They can be on this Mac too. |
 | `--since DATE`, `--until DATE`, `--days N` | When the asset was taken (`recent` and `search`). Use `--days` alone, not with the other two |
 | `--added-since DATE`, `--added-until DATE` | When it joined the library (macOS 26; `recent` and `search`) |
@@ -420,7 +420,7 @@ Connects AI apps. See [MCP](mcp.md).
 
 ```bash
 photoctl mcp install               # every supported app detected
-photoctl mcp install codex         # one: claude-code, claude-desktop, codex, grok-build
+photoctl mcp install codex         # one: claude-code, claude-desktop, codex, grok-build, antigravity
 photoctl mcp install tailscale     # optional: your other devices
 photoctl mcp status
 photoctl mcp uninstall

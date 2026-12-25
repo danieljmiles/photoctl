@@ -20,12 +20,13 @@ from .catalog import MCP_TOOL_NAMES
 from . import launcher as launcher_mod
 from . import tailscale
 
-PRIMARY_CLIENTS = ("claude-code", "codex", "claude-desktop", "grok-build")
+PRIMARY_CLIENTS = ("claude-code", "codex", "claude-desktop", "grok-build", "antigravity")
 CLIENT_LABELS = {
     "claude-code": "Claude Code",
     "codex": "Codex",
     "claude-desktop": "Claude Desktop",
     "grok-build": "Grok Build",
+    "antigravity": "Antigravity",
     "tailscale": "Your other devices (Tailscale)",
 }
 
@@ -42,6 +43,16 @@ def _grok_build_config() -> Path:
     """Grok Build was called Cursor, and still keeps its settings in Cursor's folder."""
 
     return Path.home() / ".cursor" / "mcp.json"
+
+
+def _antigravity_config() -> Path:
+    """The one file the Antigravity app and its `agy` command both read.
+
+    The Gemini app for Mac reads it too, but its sandbox stops PhotoCTL from
+    starting, so this entry does not connect Gemini. docs/mcp.md has the steps.
+    """
+
+    return Path.home() / ".gemini" / "config" / "mcp_config.json"
 
 
 def _run(argv: list[str], *, timeout: float = 30) -> subprocess.CompletedProcess[str]:
@@ -67,6 +78,10 @@ def detected_ids() -> list[str]:
         found.append("claude-desktop")
     if _grok_build_config().parent.is_dir():
         found.append("grok-build")
+    # Not ~/.gemini itself: Gemini CLI has that folder too.
+    gemini = Path.home() / ".gemini"
+    if which("agy") or (gemini / "antigravity").is_dir() or (gemini / "antigravity-cli").is_dir():
+        found.append("antigravity")
     return found
 
 
@@ -155,6 +170,34 @@ def _json_config_has_server(path: Path) -> bool:
     return isinstance(servers, dict) and SERVER_NAME in servers
 
 
+#: What Antigravity itself saves in a server's entry. The rest of the entry
+#: says how to start or reach the server, which is for PhotoCTL to write.
+ANTIGRAVITY_SETTINGS = ("disabled", "enabledTools", "disabledTools", "tools", "timeoutSeconds")
+TURNED_OFF_NOTE = (
+    "PhotoCTL is turned off in Antigravity. Turn it on in Antigravity's MCP settings, "
+    f"or run `agy mcp enable {SERVER_NAME}`."
+)
+
+
+def _antigravity_settings() -> dict[str, Any]:
+    """The settings Antigravity saved for PhotoCTL. {} when the file cannot be read."""
+
+    try:
+        servers = _read_config(_antigravity_config()).get("mcpServers")
+    except (OSError, ValueError):
+        return {}
+    current = servers.get(SERVER_NAME) if isinstance(servers, dict) else None
+    if not isinstance(current, dict):
+        return {}
+    return {key: current[key] for key in ANTIGRAVITY_SETTINGS if key in current}
+
+
+def turned_off(client: str) -> bool:
+    """Connected, but switched off in the app. Only Antigravity records that where PhotoCTL looks."""
+
+    return client == "antigravity" and _antigravity_settings().get("disabled") is True
+
+
 def _claude_code_config() -> Path:
     directory = os.environ.get("CLAUDE_CONFIG_DIR")
     return Path(directory).expanduser() / ".claude.json" if directory else Path.home() / ".claude.json"
@@ -221,6 +264,8 @@ def configured_ids() -> list[str]:
         found.append("claude-desktop")
     if _json_config_has_server(_grok_build_config()):
         found.append("grok-build")
+    if _json_config_has_server(_antigravity_config()):
+        found.append("antigravity")
     return found
 
 
@@ -318,6 +363,19 @@ def install_client(client: str, *, dry_run: bool = False, port: int | None = Non
             entry["note"] = "Grok Build loads the change by itself. If PhotoCTL is missing, restart the app."
             preferences.add_mcp_client(client)
         return entry
+    if client == "antigravity":
+        path = _antigravity_config()
+        if dry_run:
+            return {**entry, "ok": True, "dryRun": True, "path": str(path)}
+        # A file these cannot be read from is refused by the merge, unchanged.
+        settings = _antigravity_settings()
+        merged = _merge_json(path, {"command": str(launcher), "args": ["mcp", "serve"], **settings})
+        entry.update(merged)
+        if merged["ok"]:
+            entry["note"] = (TURNED_OFF_NOTE if settings.get("disabled") is True
+                             else "Restart Antigravity, or start a new `agy` session, to load the tools.")
+            preferences.add_mcp_client(client)
+        return entry
     return {**entry, "error": f"unknown client {client}"}
 
 
@@ -370,8 +428,8 @@ def uninstall_client(client: str, *, dry_run: bool = False) -> dict[str, Any]:
         if merged["ok"]:
             preferences.remove_mcp_client(client)
         return {"client": client, **merged}
-    if client == "grok-build":
-        path = _grok_build_config()
+    if client in {"grok-build", "antigravity"}:
+        path = _grok_build_config() if client == "grok-build" else _antigravity_config()
         if dry_run:
             return {"client": client, "ok": True, "dryRun": True}
         merged = _merge_json(path, {}, remove=True)
@@ -396,7 +454,7 @@ def install_detected(*, dry_run: bool) -> dict[str, Any]:
     if not clients:
         note = (
             "No supported AI app was found, so nothing was changed. To connect one anyway, "
-            "name it: photoctl mcp install claude-code (or claude-desktop, codex, grok-build)."
+            "name it: photoctl mcp install claude-code (or claude-desktop, codex, grok-build, antigravity)."
         )
     return {
         "ok": all(item.get("ok") for item in results),
@@ -414,6 +472,9 @@ def status() -> dict[str, Any]:
         {"id": client_id, "detected": client_id in detected, "configured": client_id in configured}
         for client_id in PRIMARY_CLIENTS
     ]
+    for entry in clients:
+        if entry["configured"] and turned_off(entry["id"]):
+            entry["disabled"] = True
     plugin = claude_code_plugin()
     if plugin:
         clients[0].update(plugin=plugin, duplicate=_claude_code_has_server(user_only=True))

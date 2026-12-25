@@ -2,8 +2,8 @@
 
 MCP (Model Context Protocol) is the open protocol AI apps use to discover
 and call tools. With PhotoCTL connected, Claude Code, Claude Desktop,
-Codex, Grok Build, Hermes, and other MCP clients get 18 tools with validated
-arguments. Clients on MCP 2026-07-28 can also use the [`photos` skill](#skill),
+Codex, Grok Build, Antigravity, Hermes, and other MCP clients get 18 tools
+with validated arguments. Clients on MCP 2026-07-28 can also use the [`photos` skill](#skill),
 [long calls as tasks](#long-calls), and [file transfer](#files). No tool
 changes the library; `photoctl_export` writes new files into a folder you
 allowed.
@@ -16,7 +16,8 @@ have their own pages.
 There are two transports:
 
 - **stdio.** The app on this Mac launches `photoctl mcp serve` as a
-  child process. Claude Code, Claude Desktop, Codex, and Grok Build use this.
+  child process. Claude Code, Claude Desktop, Codex, Grok Build, and
+  Antigravity use this.
 - **Streamable HTTP over Tailscale.** A token-protected HTTPS endpoint,
   reachable only from devices on your Tailscale network. See
   [Connect your other devices](#connect-your-other-devices-tailscale).
@@ -32,7 +33,7 @@ commands work any time:
 
 ```bash
 photoctl mcp install                 # every supported app it detects
-photoctl mcp install grok-build      # one app: claude-code, claude-desktop, codex, or grok-build
+photoctl mcp install grok-build      # one app: claude-code, claude-desktop, codex, grok-build, or antigravity
 photoctl mcp install tailscale       # optional: your other devices
 photoctl mcp status
 photoctl mcp uninstall               # disconnect every detected app
@@ -42,7 +43,7 @@ With no app named, `install` connects every supported app it detects on
 this Mac, without asking. When it detects none, it changes nothing and
 says how to name one. `tailscale` is never included unless you name it.
 `uninstall` leaves an app alone when PhotoCTL was never added to it.
-Restart Claude Desktop afterwards. Grok Build notices the change by itself,
+Restart Claude Desktop and Antigravity afterwards. Grok Build notices the change by itself,
 and other apps pick PhotoCTL up in a new session. The AI app starts
 `photoctl mcp serve` itself; do not run it by hand.
 
@@ -65,6 +66,61 @@ The server is named `photoctl`. Claude Code shows its tools as
 `mcp__plugin_photoctl_photoctl__photoctl_search` when they come from the
 [Claude Code plugin](claude-code.md). With the plugin enabled, `install`
 removes a duplicate user-level connection instead of adding a second one.
+
+### Antigravity
+
+The Antigravity app, its IDE, and its `agy` command read the same file,
+`~/.gemini/config/mcp_config.json`, so one entry covers them all:
+
+- **The app and the IDE** load the tools the next time they start.
+- **The `agy` command** loads them in a new session. In one that is already
+  open, type `/mcp`. `agy mcp list` shows whether `photoctl` is enabled.
+
+Antigravity saves its own settings for a server in the same entry:
+`disabled`, `enabledTools`, `disabledTools`, `tools`, and `timeoutSeconds`.
+Running `photoctl mcp install antigravity` again keeps those and replaces
+the rest. If you turned PhotoCTL off in Antigravity it stays off, and
+`install` and `photoctl mcp status` say how to turn it on. In
+`photoctl mcp status --json`, the app then has `"disabled": true`.
+
+### Gemini app for Mac
+
+`photoctl mcp install` does not connect the Gemini app, because you have to
+turn on one of the app's own settings. Gemini doesn't offer local servers in
+every account. If the form asks only for a **Server URL**, yours doesn't have
+them yet, and you can't connect PhotoCTL there.
+
+1. In Gemini, open **Settings → Personal Intelligence** and click **Manage**
+   next to **Connected Apps**, or open **Customize → Connectors** in the
+   sidebar. Then click **+ Custom** and choose **Local MCP**.
+2. For **Name**, type `PhotoCTL`, and add a short **Description**.
+3. For **Command**, paste what this prints in Terminal:
+
+   ```bash
+   echo "$HOME/bin/photoctl mcp serve"
+   ```
+
+   If you installed PhotoCTL somewhere else, the **Command** line of
+   `photoctl mcp status` has the command.
+
+4. Turn on **Allow full file access**. Without it, Gemini's sandbox stops
+   `photoctl` from starting and the form says **Couldn't start server**. This
+   lifts Gemini's own file limits for PhotoCTL's server. It is not a macOS
+   permission: PhotoCTL Capability Host still holds the access to Photos.
+5. Click **Next**, read what Gemini asks you to approve, and connect.
+
+To use it, start a new chat, type `@`, and choose **PhotoCTL**. If you don't
+choose it, Gemini may answer that it cannot reach your photos without ever
+calling PhotoCTL.
+
+If Antigravity is connected too, Gemini also finds that `photoctl` entry and
+fails to start it. This does not affect the one you added. Leave the entry in
+place, because Antigravity uses it.
+
+To disconnect, remove PhotoCTL on the same page. `photoctl mcp uninstall` and
+`photoctl mcp status` do not cover the connection you added in Gemini.
+
+These steps are for version 1.159 of the app.
 
 ## Tools
 
