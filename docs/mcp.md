@@ -151,6 +151,40 @@ that use them: `photoctl_recent` and `photoctl_favorites` (now `photoctl_search`
 `photoctl_lookup`), and `photoctl_folders`, `photoctl_stats`, and
 `photoctl_capabilities` (now `photoctl_run`).
 
+Each tool lists its accepted arguments. `search` takes album and location
+filters; `duplicates` also takes album filters. Dates are accepted by
+`search` and `duplicates`.
+
+Search text matches filenames, album titles, ids, and on macOS 27
+captions and keywords. `text_in_image` and `label` are read by Vision on
+this Mac, not by Photos' own index; see [commands.md](commands.md#search).
+The `query` goes to the CLI after `--`, so text that starts with a dash
+(`--hidden`, `-1`) stays text instead of becoming a flag.
+`photoctl_lookup` says, for each file, whether it is stored in iCloud
+(`inCloud`) and whether it is on this Mac (`locallyAvailable`).
+
+`photoctl mcp raw-default on` in Terminal makes `raw` the default `subtype` of
+`photoctl_search`. It is off to start with. A call can still name another
+subtype, or `any`. A search for videos or audio never gets it. A result it
+narrowed says so in `filter`.
+
+### What is fetched from iCloud
+
+`photoctl_preview` and `photoctl_export` work on photos the app names, so they
+download what is not on this Mac. Nothing is asked first.
+
+A search with `text_in_image` or `label` reads up to 100 images a page that
+nobody named, so it reads only what is on this Mac. `coverage.unreadable`
+counts the others. To let these searches download them:
+
+```bash
+photoctl mcp icloud-default on           # off to start with; no tool can change it
+```
+
+`photoctl_match`, and `photoctl_duplicates` with `verify`, download only with
+`icloud: true`. Preview, export, and search still take `icloud` as well,
+though it is not listed: `false` means no download, whatever the setting.
+
 ### `photoctl_preview`
 
 Returns an MCP `image` content block (`image/jpeg`) and JSON with the photo's
@@ -159,7 +193,8 @@ and `edited` is `true` for a photo with an edit. The image is never repeated as
 base64 inside the JSON.
 
 `zoomX` and `zoomY` show the part around that point at full resolution, at
-most `width` pixels across, instead of the whole photo made smaller.
+most `width` pixels across, instead of the whole photo made smaller. The
+result then has `zoomed: true`.
 
 `asset_ids` puts up to 24 photos in one picture with the id under each. `rows`
 lists the same ids as they are laid out. Two to four photos are drawn large to
@@ -168,7 +203,9 @@ A photo with an edit says `edited`. With more, the picture is 1120
 pixels wide unless `width` says otherwise, and `similar` groups the ids of photos
 that were taken within minutes and look like one scene. That is a hint: it can
 miss one, or join two moments. A photo that cannot be shown leaves a gray tile that says
-why, and the others still come. There is no zoom.
+why, and the others still come. `notes` says the same by id: `not found`,
+`in iCloud`, `timed out`, `no preview`, `small copy` when nothing larger could be
+had, or how many faces were enlarged when there was no room for all. There is no zoom.
 
 It is a derived preview, never the original: use `photoctl_export` for
 files. The host uses the copy on this Mac when it is good enough for the size
@@ -239,8 +276,9 @@ needs:
 - A field that is empty, false, or the usual value (a photo, on this Mac, in
   the user's own library) is left out.
 - A row names a photo by its `id`, without the two Photos identifiers.
-- A list leaves out type identifiers, pixel sizes, and the dates it is not
-  sorted or filtered by. `photoctl_lookup` has them.
+- A list leaves out type identifiers, pixel sizes, whether the original is also
+  in iCloud, and the dates it is not sorted or filtered by. `photoctl_lookup`
+  has them. `photoctl_match` keeps the pixel sizes, to tell a resized copy.
 - `photoctl_doctor` lists only the checks that did not pass.
 - `photoctl_run` leaves nothing out.
 
@@ -249,7 +287,7 @@ a command that worked still had to say.
 
 ### When the rows do not fit
 
-Row lists use a 48,000-byte budget; image content is separate. A single
+Row lists use a 48,000-byte budget, counted without the fields left out; image content is separate. A single
 record or a response with several lists stays whole, even above that budget.
 MCP has no paging for tool answers, so PhotoCTL puts its continuation
 fields inside the result.
@@ -257,7 +295,7 @@ fields inside the result.
 A cursor page that does not fit is not cut: its `nextCursor` points past
 every row it read, so cutting rows would skip them. The server asks the
 host again for as many rows as fit, and returns that page with its own
-`nextCursor` and a `note` that says so. For photos that is about 80 rows,
+`nextCursor` and a `note` that says so. For photos that is about 300 rows,
 whatever the `limit`.
 
 An offset page or another list that does not fit keeps as many **whole**
@@ -311,7 +349,7 @@ tool:
 | `photoctl://capabilities` | JSON | The `capabilities` report: features, metadata fields, permissions |
 | `photoctl://guide` | Markdown | A short guide: paging, what search matches, permissions and file output |
 | `photoctl://asset/{id}` | JSON | One asset's `info` record (template) |
-| `photoctl://asset/{id}/preview` | JPEG | A 756-pixel preview, from what is on this Mac (template) |
+| `photoctl://asset/{id}/preview` | JPEG | A 756-pixel preview. Never downloads (template) |
 
 Prefer the numeric id in a template; percent-encode a Photos identifier.
 A missing asset is MCP error `-32002` (resource not found). A client on MCP

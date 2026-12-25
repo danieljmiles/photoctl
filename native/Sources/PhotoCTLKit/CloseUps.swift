@@ -15,11 +15,21 @@ enum CloseUps {
     /// right. `faces` are fractions of it, from the bottom left. One that is
     /// large already needs none, and one far smaller than the rest is a passer-by.
     static func chosen(_ faces: [CGRect], in size: CGSize) -> [CGRect] {
+        Array(worthy(faces, in: size).sorted { $0.height > $1.height }.prefix(max(1, Int(size.width / side(size)))))
+            .sorted { $0.midX < $1.midX }
+    }
+
+    /// Says how many got a close-up when there was no room for all, or whoever
+    /// looks would think the rest were checked too.
+    static func note(_ faces: [CGRect], in size: CGSize) -> String? {
+        let all = worthy(faces, in: size).count, shown = chosen(faces, in: size).count
+        return shown < all ? "\(shown) of \(all) faces enlarged" : nil
+    }
+
+    private static func worthy(_ faces: [CGRect], in size: CGSize) -> [CGRect] {
         let largest = faces.map(\.height).max() ?? 0
         guard largest * size.height < side(size) * 0.8 else { return [] }
-        return Array(faces.filter { $0.height >= largest * 0.4 && $0.height * CGFloat(sourceSide) * size.height / max(size.width, size.height) >= smallest }
-            .sorted { $0.height > $1.height }.prefix(max(1, Int(size.width / side(size)))))
-            .sorted { $0.midX < $1.midX }
+        return faces.filter { $0.height >= largest * 0.4 && $0.height * CGFloat(sourceSide) * size.height / max(size.width, size.height) >= smallest }
     }
 
     private static func side(_ size: CGSize) -> CGFloat { (max(size.width, size.height) / 4).rounded(.down) }

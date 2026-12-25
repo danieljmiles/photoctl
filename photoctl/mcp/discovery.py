@@ -48,8 +48,10 @@ changed the list). It never replaces a file.
 - photoctl_match takes a photo or video file and says whether the library
   already has it. Only `exact` means the same bytes; `complete: false`
   means a copy could still exist.
-- Images come at the quality a call needs, wherever Photos keeps them. Only
-  photoctl_match and photoctl_duplicates with `verify` ask before they download.
+- photoctl_preview and photoctl_export fetch the photos you name from iCloud when
+  this Mac has no good copy. A `text_in_image` or `label` search reads only what is
+  on this Mac, unless the user allowed more with `photoctl mcp icloud-default on`.
+  photoctl_match and photoctl_duplicates with `verify` take `icloud`: ask first.
 - If the Capability Host is unavailable, call photoctl_doctor and follow
   its fix. Never grant Photos to Terminal, Python, or the AI app.
 """
@@ -120,7 +122,7 @@ def read_resource(uri: str, executor: Any) -> dict[str, Any]:
         rest = uri[len(ASSET_PREFIX) :]
         token = unquote(rest[: -len("/preview")] if rest.endswith("/preview") else rest)
         if token and rest.endswith("/preview"):
-            payload = executor.call_tool(TOOLS_BY_NAME["photoctl_preview"], {"asset_id": token})
+            payload = executor.call_tool(TOOLS_BY_NAME["photoctl_preview"], {"asset_id": token, "icloud": False})
             image = next((block for block in payload.get("_content", []) if block.get("type") == "image"), None)
             if image is None:
                 _raise_for(payload, uri)
@@ -143,8 +145,8 @@ def get_prompt(name: str, arguments: dict[str, Any] | None, *, today: _dt.date |
             f"Find screenshots in my Photos library whose image contains the text {json.dumps(text)}. "
             f'Call photoctl_search with subtype "screenshot" and text_in_image {json.dumps(text)}. '
             "Each page reads at most 100 images; call again with its nextCursor until there is none "
-            "or you have enough matches. Report coverage.unreadable honestly: those images were "
-            "not read. Show me the best matches "
+            "or you have enough matches. Tell me how many images coverage.unreadable counts, if any: "
+            "they were not read, so they are unknown. Show me the best matches "
             "with photoctl_preview."
         )
     elif name == "recent-imports":

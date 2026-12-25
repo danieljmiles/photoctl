@@ -77,6 +77,11 @@ class ToolSpec:
         }
 
 
+#: Not shown, because a call seldom needs it. Prompts written for older
+#: versions send it, and false still means no download.
+_ICLOUD = boolean_prop("Whether to download from iCloud.") | {"deprecated": True}
+
+
 def _opt(argv: list[str], flag: str, value: Any) -> None:
     if value not in (None, ""):
         argv.extend([flag, str(value)])
@@ -102,7 +107,8 @@ def _base_flags(argv: list[str], arguments: dict[str, Any]) -> None:
     """
 
     _opt(argv, "--type", arguments.get("type"))
-    _opt(argv, "--subtype", arguments.get("subtype"))
+    subtype = arguments.get("subtype")
+    _opt(argv, "--subtype", None if subtype == "any" else subtype)
     if arguments.get("unedited") is True:
         argv.append("--unedited")
     _opt(argv, "--sort", arguments.get("sort"))
@@ -150,7 +156,12 @@ def _content_flags(argv: list[str], arguments: dict[str, Any]) -> None:
     _text(argv, "--text-in-image", arguments.get("text_in_image"))
     _text(argv, "--label", arguments.get("label"))
     if arguments.get("text_in_image") or arguments.get("label"):
-        argv.append("--icloud")  # Only these read the image.
+        # Only these read the image, 100 a page, and nobody named those photos.
+        from .. import preferences
+
+        icloud = arguments.get("icloud")
+        if preferences.icloud_by_default() if icloud is None else icloud:
+            argv.append("--icloud")
 
 
 def _query_schema(
@@ -194,6 +205,7 @@ def _query_schema(
         properties["keyword"] = string_prop("An exact Photos keyword.", max_length=512)
         properties["text_in_image"] = string_prop("Text to read in the image. Slow: 100 images a page.", max_length=512)
         properties["label"] = string_prop("What the image shows, such as dog, beach, or document. As slow.", max_length=128)
+        properties["icloud"] = _ICLOUD
     if include_query:
         properties["query"] = string_prop("Text in a filename, caption, keyword, or album title.", max_length=512)
     return object_schema(properties)
@@ -230,18 +242,17 @@ RAW_NOTE = "Filtered for RAW only, as set by the user. Only override with their 
 
 
 def raw_applies(arguments: dict[str, Any]) -> bool:
-    """Whether a search gets the user's default because it names no subtype."""
+    """Whether the user's default narrows a search. An app that fills in the
+    default it was shown gets the same answer as one that leaves it out."""
 
     from .. import preferences
 
-    return not arguments.get("subtype") and arguments.get("type") not in {"video", "audio"} and preferences.raw_by_default()
+    return arguments.get("subtype") in {None, "", "raw"} and arguments.get("type") not in {"video", "audio"} and preferences.raw_by_default()
 
 
 def _search_argv(arguments: dict[str, Any]) -> list[str]:
     if raw_applies(arguments):
         arguments = {**arguments, "subtype": "raw"}
-    if arguments.get("subtype") == "any":
-        arguments = {**arguments, "subtype": None}
     argv = ["search"]
     _base_flags(argv, arguments)
     _date_flags(argv, arguments)
@@ -306,7 +317,8 @@ def _export_argv(arguments: dict[str, Any]) -> list[str]:
     for role in arguments.get("resources") or []:
         argv.extend(["--resource", str(role)])
     # Wherever Photos keeps the file, the caller asked for it.
-    return [*argv, "--icloud", "--", str(arguments["asset_id"])]
+    icloud = [] if arguments.get("icloud") is False else ["--icloud"]
+    return [*argv, *icloud, "--", str(arguments["asset_id"])]
 
 
 def _match_argv(arguments: dict[str, Any]) -> list[str]:
@@ -474,6 +486,7 @@ TOOLS: list[ToolSpec] = [
                     max_items=MAX_SHEET_PHOTOS,
                 ),
                 **_view_props(),
+                "icloud": _ICLOUD,
             },
         ),
         handler=_preview_handler,
@@ -544,6 +557,7 @@ TOOLS: list[ToolSpec] = [
                     items={"type": "string", "enum": ["original", "edited", "live", "raw", "all"]},
                     max_items=5,
                 ),
+                "icloud": _ICLOUD,
             },
             required=["asset_id", "destination"],
         ),

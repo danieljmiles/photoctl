@@ -246,7 +246,7 @@ def _print_splash(*, json_mode: bool = False, no_color: bool = False) -> int:
 
 
 def _preview(args: argparse.Namespace, *, json_mode: bool) -> int:
-    from .broker import HostedBrokerError, request_preview
+    from .broker import HostedBrokerError, request_preview, request_sheet
 
     # `--image-width 0` used to read as "not given": `0 or 2048` is 2048,
     # so a zero width silently produced a full-width preview instead of
@@ -273,12 +273,11 @@ def _preview(args: argparse.Namespace, *, json_mode: bool) -> int:
         emit_error(code="invalid_argument", message=problem)
         return 2
     try:
-        data = request_preview(
-            ids if len(ids) > 1 else ids[0],
-            width=width,
-            zoom=args.zoom,
-            icloud=bool(getattr(args, "icloud", False)),
-        )
+        icloud, about = bool(getattr(args, "icloud", False)), {}
+        if len(ids) > 1:
+            data, about = request_sheet(ids, width=width, icloud=icloud)
+        else:
+            data = request_preview(ids[0], width=width, zoom=args.zoom, icloud=icloud)
     except HostedBrokerError as error:
         emit_error(code=error.code, message=error.message)
         return exit_code_for(error.code)
@@ -296,10 +295,13 @@ def _preview(args: argparse.Namespace, *, json_mode: bool) -> int:
         "path": str(dest.resolve()),
         "bytes": dest.stat().st_size,
         "contentType": "image/jpeg",
+        **about,
     }
     if json_mode:
         emit_json(payload)
     else:
+        for item, note in about.get("notes", {}).items():
+            print(f"{item}: {note}", file=sys.stderr)
         print(payload["path"])
     return 0
 

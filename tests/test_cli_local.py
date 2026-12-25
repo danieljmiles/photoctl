@@ -98,13 +98,17 @@ def test_preview_writes_jpeg(tmp_path, monkeypatch, capsys):
 def test_preview_of_several_ids_is_one_picture(tmp_path, monkeypatch, capsys):
     dest = tmp_path / "sheet.jpg"
     asked = []
-    monkeypatch.setattr("photoctl.broker.request_preview", lambda token, **_k: asked.append(token) or b"\xff\xd8\xff")
+    about = {"notes": {"43": "not found"}}
+    monkeypatch.setattr("photoctl.broker.request_sheet", lambda ids, **_k: asked.append(ids) or (b"\xff\xd8\xff", about))
     assert main(["preview", "42", "43", "--out", str(dest), "--json"]) == 0
     assert asked == [["42", "43"]]
-    assert json.loads(capsys.readouterr().out)["ids"] == ["42", "43"]
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ids"] == ["42", "43"] and payload["notes"] == about["notes"]
+    assert main(["preview", "42", "43", "--out", str(dest)]) == 0
+    assert "43: not found" in capsys.readouterr().err
     assert main(["preview", "42", "43", "--out", str(dest), "--zoom", "0.5,0.5", "--json"]) == 2
     assert main(["preview", *map(str, range(25)), "--out", str(dest), "--json"]) == 2
-    assert len(asked) == 1
+    assert len(asked) == 2
 
 
 def test_preview_creates_a_missing_parent_directory(tmp_path, monkeypatch, capsys):

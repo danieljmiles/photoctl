@@ -38,8 +38,13 @@ public struct PhotoSheet: Sendable {
     /// Ids of the photos that look like one scene, a group each.
     public var similar: [[Int]]
 
-    public init(jpeg: Data, similar: [[Int]] = []) {
+    /// By the id asked for: why a photo is missing, or what to know about how
+    /// it is shown.
+    public var notes: [String: String]
+
+    public init(jpeg: Data, similar: [[Int]] = [], notes: [String: String] = [:]) {
         self.jpeg = jpeg
         self.similar = similar
+        self.notes = notes
     }
 }

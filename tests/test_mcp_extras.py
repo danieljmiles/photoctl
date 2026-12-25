@@ -108,6 +108,31 @@ def test_several_photos_come_in_one_picture_that_says_which_is_where(monkeypatch
     assert asked == [["lookup", "--images", "--image-width", "1120", "--icloud", "--", "1", "2", "3", "4", "5"]]
 
 
+def test_a_picture_of_several_says_what_is_wrong_with_each(monkeypatch, live_dispatcher):
+    notes = {"2": "not found", "3": "in iCloud"}
+    with FakeCapabilityHost(lambda _request: {**ok_run("", preview=jpeg(1512, 600)), "previewNotes": notes}) as fake:
+        fake.install(monkeypatch)
+        assert answer(call(live_dispatcher, "photoctl_preview", {"asset_ids": ["1", "2", "3"]})) == {
+            "rows": [["1", "2", "3"]], "notes": notes,
+        }
+
+
+def test_a_caller_can_still_refuse_downloads(monkeypatch, live_dispatcher):
+    with FakeCapabilityHost(preview_host(preview=jpeg(756, 567))) as fake:
+        fake.install(monkeypatch)
+        for arguments in ({"asset_id": "42"}, {"asset_ids": ["1", "2"]}):
+            for choice in ({}, {"icloud": True}, {"icloud": False}):
+                assert call(live_dispatcher, "photoctl_preview", {**arguments, **choice})["isError"] is False
+        asked = ["--icloud" in request["argv"] for request in fake.requests if "--images" in request["argv"]]
+    assert asked == [True, True, False] * 2
+
+
+def test_a_zoomed_preview_says_it_is_a_part(monkeypatch, live_dispatcher):
+    with FakeCapabilityHost(preview_host(preview=jpeg(756, 567))) as fake:
+        fake.install(monkeypatch)
+        assert answer(call(live_dispatcher, "photoctl_preview", {"asset_id": "42", "zoomX": 0.5}))["zoomed"] is True
+
+
 def test_a_few_photos_are_drawn_large_enough_to_compare(monkeypatch, live_dispatcher):
     with FakeCapabilityHost(lambda _request: ok_run("", preview=jpeg(1512, 600))) as fake:
         fake.install(monkeypatch)
@@ -163,7 +188,7 @@ def test_an_oversized_cursor_page_is_asked_for_again_not_cut(monkeypatch, live_d
     parser = build_parser()
 
     def row(index):
-        return {"id": index, "localIdentifier": "x" * 400, "creationDate": "2026-09-25T10:00:00+02:00"}
+        return {"id": index, "caption": "x" * 400, "creationDate": "2026-09-25T10:00:00+02:00"}
 
     def handler(request):
         limit = parser.parse_args(request["argv"]).limit
@@ -296,6 +321,7 @@ def test_an_asset_preview_resource_is_a_blob(monkeypatch, live_dispatcher):
     with FakeCapabilityHost(preview_host(preview=image)) as fake:
         fake.install(monkeypatch)
         contents = rpc(live_dispatcher, "resources/read", {"uri": "photoctl://asset/42/preview"})["result"]["contents"]
+        assert all("--icloud" not in request["argv"] for request in fake.requests)
     assert contents[0]["mimeType"] == "image/jpeg"
     assert base64.b64decode(contents[0]["blob"]) == image
 

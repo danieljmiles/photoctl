@@ -24,6 +24,10 @@ import Testing
         #expect(CloseUps.chosen([small, stranger, other], in: size) == [other, small])
         #expect(CloseUps.chosen([small, large], in: size).isEmpty)
         #expect(CloseUps.chosen([], in: size).isEmpty)
+        #expect(CloseUps.note([small, stranger, other], in: size) == nil)
+        // A group has more faces than there is room for, and that is said.
+        let group = (0..<9).map { CGRect(x: 0.05 + 0.1 * Double($0), y: 0.5, width: 0.05, height: 0.08) }
+        #expect(CloseUps.note(group, in: size) == "4 of 9 faces enlarged")
         // The whole square stays inside the photo.
         let corner = CloseUps.around(CGRect(x: 0.97, y: 0.96, width: 0.03, height: 0.04), in: CGSize(width: 2048, height: 1536))
         #expect(CGRect(x: 0, y: 0, width: 2048, height: 1536).contains(corner))

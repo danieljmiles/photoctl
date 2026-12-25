@@ -77,7 +77,8 @@ reads each image itself, at most 100 per call, so use these two filters
 with `--cursor`. An image that could not be read counts in
 `coverage.unreadable`, never as a miss. Without a cursor, a notice on
 stderr gives that count instead; see [Scan limits](#scan-limits).
-`--icloud` lets Vision download originals that are not on this Mac.
+`--icloud` lets Vision download originals that are not on this Mac. For AI
+apps, `photoctl mcp icloud-default on` does.
 
 Put text that starts with a dash after `--`: `photoctl search -- --hidden`.
 
@@ -287,7 +288,8 @@ Counts: `photos`, `videos`, `audio`, `favorites`, `hidden`, `screenshots`,
 
 Saves a JPEG preview of one asset. A video gives the still frame Photos
 shows for it. Up to 24 ids make one picture instead, four to a row in the
-order given, with the id under each.
+order given, with the id under each. A photo that is missing or drawn from a
+small copy is named on stderr, and in `notes` with `--json`.
 
 ```bash
 photoctl preview 42 --out ~/Desktop/42.jpeg
@@ -437,6 +439,7 @@ photoctl mcp token --copy          # the Tailscale token, to the clipboard only
 photoctl mcp tools
 photoctl mcp doctor                # the launcher, the tools, and the connections
 photoctl mcp raw-default on        # photoctl_search looks for RAW photos when no subtype is given
+photoctl mcp icloud-default on     # photoctl_search downloads images from iCloud to read what they show
 photoctl mcp export-folders        # where photoctl_export may write; add or remove a folder
 ```
 

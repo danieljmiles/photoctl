@@ -40,8 +40,9 @@ claim that a page searched the entire library.
    scene. It is a hint: it can miss one, or join two moments.
 2. Compare each group, two to four at a time. They come back large, with small faces
    enlarged below each. Look for focus, closed eyes, expression, timing, and
-   anything in the way. One labeled "small copy" could not be fetched, and is not
-   out of focus. "edited" means you see it with its edit.
+   anything in the way. "edited" means you see it with its edit. `notes` says what
+   else to know: a "small copy" could not be fetched and is not out of focus, and
+   with "4 of 9 faces enlarged" the rest need a zoom.
 3. Tell the user which photo is the best of each group, and why.
 
 ## Files and privacy
