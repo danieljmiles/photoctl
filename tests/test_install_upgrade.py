@@ -457,8 +457,14 @@ def test_fish_gets_its_own_file_and_uninstall_keeps_lines_added_to_it(repo_root,
     assert config.read_text() == "set -gx EDITOR nano\n"
 
 
-def test_uninstall_keeps_the_path_line_while_another_tool_needs_it(repo_root, tmp_path):
+@pytest.mark.parametrize("linked", [False, True])
+def test_uninstall_keeps_the_path_line_while_another_tool_needs_it(repo_root, tmp_path, linked):
+    """`linked`: ~/bin is itself a link, as in a dotfiles folder. It read as empty."""
     home = tmp_path / "home"
+    if linked:
+        (tmp_path / "dotfiles/bin").mkdir(parents=True)
+        home.mkdir()
+        (home / "bin").symlink_to(tmp_path / "dotfiles/bin")
     executable(home / "bin/photoctl", "#!/bin/sh\n")
     executable(home / "bin/remctl", "#!/bin/sh\n")
     profile = home / ".zprofile"

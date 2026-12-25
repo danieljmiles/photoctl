@@ -141,7 +141,8 @@ PATH_MARKER="# Added by PhotoCTL (install.sh --add-to-path)"
 PATH_ENTRY="$(printf '%s' "$BIN_DIR" | sed 's/[\\"$`]/\\&/g')"
 [[ "$BIN_DIR" != "$HOME/bin" ]] || PATH_ENTRY='$HOME/bin'
 # A dry run has removed nothing yet, so leave out the names removed above.
-OTHER_COMMANDS="$(find "$BIN_DIR" -mindepth 1 -maxdepth 1 ! -name .DS_Store 2>/dev/null || true)"
+# -H looks inside BIN_DIR when it is itself a link to a folder.
+OTHER_COMMANDS="$(find -H "$BIN_DIR" -mindepth 1 -maxdepth 1 ! -name .DS_Store 2>/dev/null || true)"
 if [[ "$DRY_RUN" == "1" ]]; then
     OTHER_COMMANDS="$(grep -vE '/(photoctl|pctl|photos|\.photoctl-capability-host-(app|signing-identity))$' <<< "$OTHER_COMMANDS" || true)"
 fi
