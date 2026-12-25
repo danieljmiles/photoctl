@@ -192,7 +192,7 @@ Returns an MCP `image` content block (`image/jpeg`) and JSON with the photo's
 and `edited` is `true` for a photo with an edit. The image is never repeated as
 base64 inside the JSON.
 
-`zoomX` and `zoomY` show the part around that point at full resolution, at
+`zoomX` and `zoomY`, measured on the picture as shown, after any crop, show the part around that point at full resolution, at
 most `width` pixels across, instead of the whole photo made smaller. The
 result then has `zoomed: true`.
 

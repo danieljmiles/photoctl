@@ -303,7 +303,7 @@ the JPEG is written beside it first, so a failed write leaves the old file
 whole, and a symlink at `--out` is replaced rather than followed.
 `--image-width` sets the longest side, 1–2048 pixels, default 2048.
 `--zoom X,Y` shows the part around that point at full resolution instead of
-the whole photo, in fractions from the top left; `--image-width` then says how
+the whole photo, in fractions from the top left of the picture as shown, after any crop; `--image-width` then says how
 much of it you see. Videos have no zoom, nor do several ids in one picture,
 where `--image-width` is the width of the whole picture. When
 Photos returns no image, the command fails
