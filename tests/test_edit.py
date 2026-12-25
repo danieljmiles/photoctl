@@ -303,6 +303,16 @@ def test_a_preview_goes_on_from_the_last_one(arguments, draft, host):
     assert host.requests[-1].get("draft") == draft
 
 
+def test_a_fresh_look_names_the_draft_it_leaves_behind(host, capsys, tmp_path):
+    """An agent that looked again lost its layers with the next change, and was not told."""
+    assert "note" not in edit_result("preview", {"asset_id": "42"})["result"]
+    host.reply = {"unsavedDraft": "3c4d"}
+    answer = edit_result("preview", {"asset_id": "42"})["result"]
+    assert answer["draft"] == "1a2b" and "3c4d" in answer["note"]
+    assert main(["edit", "preview", "42", "--out", str(tmp_path / "a.jpg")]) == 0
+    assert "draft 3c4d" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize(
     ("layer", "message"),
     [

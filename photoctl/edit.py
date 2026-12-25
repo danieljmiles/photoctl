@@ -180,7 +180,7 @@ def request_edit(
         raise HostedBrokerError(HOST_UNHEALTHY_CODE, "Capability Host did not return a preview.")
     keep = ("id", "localIdentifier", "action", "edit", "settings", "layers", "earlierVersions", "saved")
     result = {key: response.get(key) for key in keep}
-    result.update({key: response[key] for key in ("draft", "coverage", "croppedSize", "kept", "cropBox", "cropCutsArea", "ready", "burntOut", "burntOutAt", "skin") if response.get(key) is not None})
+    result.update({key: response[key] for key in ("draft", "unsavedDraft", "coverage", "croppedSize", "kept", "cropBox", "cropCutsArea", "ready", "burntOut", "burntOutAt", "skin") if response.get(key) is not None})
     if crop_to and list(crop_to) != [0, 0, 1, 1] and not uncropped and "croppedSize" not in result:
         result["cropKeepsAll"] = True
     if "cropAspect" in (result["settings"] or {}):
@@ -262,6 +262,8 @@ def human_lines(payload: dict[str, Any]) -> list[str]:
     lines += [f"  ready layer {name}\t{words}" for name, words in ready_layers(payload).items()]
     if payload.get("draft"):
         lines.append(f"  draft\t{payload['draft']}")
+    if payload.get("unsavedDraft"):
+        lines.append(f"  not saved\tdraft {payload['unsavedDraft']}; go on from it with --draft")
     if payload.get("earlierVersions"):
         lines.append(f"  earlier versions\t{payload['earlierVersions']}")
     return lines

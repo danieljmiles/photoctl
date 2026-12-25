@@ -61,6 +61,8 @@ extension LivePhotoLibrary {
                 faces = try open().finder.faces
                 return found
             }
+            // Asked for nothing but the photo, so it is drawn as it is saved.
+            let isLook = command.isLook
             var command = command, cutsArea = false
             if command.cropTo != nil || command.neutral != nil {
                 // Both depend on the photo: the crop on its shape, once it is level.
@@ -94,6 +96,7 @@ extension LivePhotoLibrary {
             if command.action == .preview {
                 let ready = try ready()
                 let drawn = try Self.preview(command, version: record.version, looked: looked, original: original, faces: faces)
+                let unsaved = isLook ? EditDrafts.shared.unsaved(of: asset.localIdentifier, saved: record.version) : nil
                 let draft = EditDrafts.shared.keep(record.version, ready: ready, faces: faces, of: asset.localIdentifier)
                 let used = Set(record.version.layers.map(\.name))
                 let cropped = record.version.settings.trims ? try EditRenderer(original, version: record.version).cropped() : nil
@@ -106,7 +109,7 @@ extension LivePhotoLibrary {
                 }.prefix(4)
                 return EditPayload(
                     id: row.id, localIdentifier: row.localIdentifier, action: .preview, edit: owner.rawValue, record: record, saved: false,
-                    preview: drawn.jpeg, draft: draft, coverage: drawn.coverage, highlight: command.highlight,
+                    preview: drawn.jpeg, draft: draft, unsavedDraft: unsaved, coverage: drawn.coverage, highlight: command.highlight,
                     cropped: cropped, cropCutsArea: cutsArea,
                     // Said once: going on from a draft, the caller knows.
                     ready: drafted == nil ? ready.filter { !used.contains($0.name) } : nil, burntOut: check?.burnt, skin: Array(skin)

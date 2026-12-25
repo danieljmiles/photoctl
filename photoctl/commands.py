@@ -67,7 +67,7 @@ NEGATIVE_VALUE_FLAGS = frozenset(
 )
 
 
-ZOOM_HELP = "Show the part around this point at full resolution, in fractions from the top left"
+ZOOM_HELP = "Show the part around this point at full resolution, in fractions from the top left of the picture as shown, after any crop"
 
 
 def normalize_negative_values(tokens: Sequence[str]) -> list[str]:
