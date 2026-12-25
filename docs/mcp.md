@@ -2,10 +2,10 @@
 
 MCP (Model Context Protocol) is the open protocol AI apps use to discover
 and call tools. With PhotoCTL connected, Claude Code, Claude Desktop,
-Codex, Grok Build, Antigravity, Hermes, and other MCP clients get 18 tools
-with validated arguments. Clients on MCP 2026-07-28 can also use the [`photos` skill](#skill),
+Codex, Grok Build, Antigravity, Hermes, and other MCP clients get 18 tools (22 with
+[editing](#editing) on) with validated arguments. Clients on MCP 2026-07-28 can also use the [`photos` skill](#skill),
 [long calls as tasks](#long-calls), and [file transfer](#files). No tool
-changes the library; `photoctl_export` writes new files into a folder you
+changes an original; `photoctl_export` writes new files into a folder you
 allowed.
 
 The tools use the same client and host as the CLI, so **PhotoCTL
@@ -151,8 +151,7 @@ album, and folder rows carry `id`, `localIdentifier`, and
 
 Every tool but one is `readOnlyHint: true`. `photoctl_export` is
 `readOnlyHint: false`, because it creates files, and
-`destructiveHint: false`, because it never replaces one. No tool
-changes the library.
+`destructiveHint: false`, because it never replaces one.
 
 Each tool lists its accepted arguments. `search` takes album and location
 filters; `duplicates` also takes album filters. Dates are accepted by
@@ -167,6 +166,52 @@ The `query` goes to the CLI after `--`, so text that starts with a dash
 `photoctl_resources` says, for each file, whether it is stored in iCloud
 (`inCloud`) and whether it is on this Mac (`locallyAvailable`). Check it
 before an export to know whether `icloud: true` will be needed.
+
+### Editing
+
+After `photoctl edit on` in Terminal, four more tools appear. No tool can turn
+editing on. Apps that already listed the tools may need to reconnect.
+
+| Tool | Arguments | Does |
+| --- | --- | --- |
+| `photoctl_edit_preview` | `asset_id`, `settings` (sliders and crop), `layers`, `draft`, `fresh`, `highlight`, `uncropped`, `compare`, `width`, `zoomX`, `zoomY`, `icloud` | draws the edit and returns the image and a `draft`; saves nothing |
+| `photoctl_edit_apply` | `asset_id`, `draft`, `icloud` | saves the edit on the photo |
+| `photoctl_edit_undo` | `asset_id`, `original` | goes back one edit, or to the original |
+| `photoctl_mark` | `album`, `asset_ids`, `undo` | puts photos in the album To Delete, Best Photos, or To Retouch, or takes them out; deletes nothing |
+
+The last three are `readOnlyHint: false`, because they change the library, and
+`destructiveHint: false`, because the original stays. The sliders are those of
+[`photoctl edit`](commands.md#edit), and [layers](commands.md#layers) edit parts of
+the photo. In `settings`, `cropAspect` is a shape such as `4:5` and `cropTo` a box that has to stay in;
+PhotoCTL works out the crop, and returns its box, its size, how much of the photo it keeps, and a note when it
+is too small to print on a full page. `neutral` is a point on something white or gray, and sets warmth and tint. `compare`
+shows the original and the edit in one picture. `highlight` returns only the layer it shows.
+
+A preview with only `asset_id` starts at the edit that is saved, and lists `readyLayers`, the parts of the
+photo a layer can use by name alone. Every further preview goes on from the last one of that photo. Pass a `draft`
+to go back to an earlier one, and to save. The host keeps the last 400 drafts used, until it quits.
+Small faces are drawn larger below the photo. `burntOut` says how much of the picture the edit turned
+white where the original had detail, and where; it is left out when there is none to speak of.
+`skin` names each face whose skin has a color skin does not have in plain light, such as pink or gray, and
+what to add to warmth, tint, and saturation to make it natural. In the light of a colored lamp it gives no
+numbers, because a natural face would look pasted in. A statue or a painted face can look gray to it.
+
+Each tool lists its accepted arguments. `search` takes album and location
+filters; `duplicates` also takes album filters. Dates are accepted by
+`search` and `duplicates`.
+
+Search text matches filenames, album titles, ids, and on macOS 27
+captions and keywords. `text_in_image` and `label` are read by Vision on
+this Mac, not by Photos' own index; see [commands.md](commands.md#search).
+The `query` goes to the CLI after `--`, so text that starts with a dash
+(`--hidden`, `-1`) stays text instead of becoming a flag.
+`photoctl_lookup` says, for each file, whether it is stored in iCloud
+(`inCloud`) and whether it is on this Mac (`locallyAvailable`).
+
+`photoctl mcp raw-default on` in Terminal makes `raw` the default `subtype` of
+`photoctl_search`. It is off to start with. A call can still name another
+subtype, or `any`. A search for videos or audio never gets it. A result it
+narrowed says so in `filter`.
 
 ### `photoctl_preview`
 

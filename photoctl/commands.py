@@ -62,8 +62,12 @@ NEGATIVE_VALUE_FLAGS = frozenset(
         "--offset",
         "--days",
         "--image-width",
+        "--zoom",
     }
 )
+
+
+ZOOM_HELP = "Show the part around this point at full resolution, in fractions from the top left"
 
 
 def normalize_negative_values(tokens: Sequence[str]) -> list[str]:
@@ -181,6 +185,18 @@ def _image_width_type(value: str) -> int:
     return parsed
 
 
+def zoom_type(value: str) -> str:
+    """`X,Y`: the middle of the part to show, in fractions from the top left."""
+
+    try:
+        x, y = (float(part) for part in value.split(","))
+    except ValueError:
+        x = y = -1
+    if not (0 <= x <= 1 and 0 <= y <= 1):
+        raise argparse.ArgumentTypeError("expected X,Y from 0 to 1, for example 0.5,0.3")
+    return value
+
+
 def _duplicate_limit_type(value: str) -> int:
     try:
         parsed = int(value)
@@ -270,6 +286,7 @@ def _add_output_flags(parser: argparse.ArgumentParser, *, previews: bool, icloud
         metavar="PIXELS",
         help=shown(f"Longest side of the preview (1-{DEFAULT_IMAGE_WIDTH}, default {DEFAULT_IMAGE_WIDTH})"),
     )
+    parser.add_argument("--zoom", type=zoom_type, metavar="X,Y", help=shown(ZOOM_HELP))
     parser.add_argument(
         "--image-mode",
         dest="image_mode",

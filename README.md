@@ -119,7 +119,11 @@ The last command removes a duplicate user connection if you previously connected
 
 ## How it keeps your library safe
 
-PhotoCTL reads your library through PhotoKit, Apple's framework for photo apps, inside the signed host. It never calls PhotoKit's write APIs, and it never opens the Photos database on disk. Commands that would change your library, such as `delete`, `favorite`, or `import`, are refused with a `read_only` error.
+PhotoCTL reads your library through PhotoKit, Apple's framework for photo apps, inside the signed host. It never opens the Photos database on disk. Commands such as `delete`, `favorite`, or `import` are refused with a `read_only` error.
+
+PhotoCTL can also edit a photo in place, but only after you run `photoctl edit on`. An edit never touches the original: it is saved beside it, as edits in Photos are, and **Revert to Original** removes it. An edit can change the whole photo or parts of it, such as the sky, a face, or one object, in as many layers as you like. PhotoCTL refuses to edit a photo that already has an edit from Photos or another app. The [command guide](docs/commands.md#edit) has the sliders.
+
+With the same switch on, `photoctl mark` collects photos in an album for you to go through: To Delete, Best Photos, or To Retouch. PhotoCTL never deletes a photo; you do, in Photos.
 
 ![Claude explaining that it can't delete photos because PhotoCTL is read-only](https://cdn.macstories.net/images/uploads/2026/11/10/photoctl-claude-read-only-1794309154564-bcc11454bf.png)
 
