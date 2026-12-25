@@ -1,4 +1,5 @@
 import Foundation
+import Photos
 import Testing
 @testable import PhotoCTLKit
 
@@ -66,6 +67,23 @@ struct PhotoKitMapperTests {
             PhotoKitMappers.availability(probes: [empty], cloudShared: true)
                 == PhotoKitMappers.Availability(locallyAvailable: false, inCloud: true)
         )
+    }
+
+    /// Photos refused to preview all five photos `--local` listed whose
+    /// original was on the Mac and whose edited render was only in iCloud.
+    @Test func theEditedRenderDecidesWhetherAnAssetCanBeShown() {
+        let here = PhotoKitMappers.ResourceProbe(locallyAvailable: true, inCloud: true)
+        let away = PhotoKitMappers.ResourceProbe(locallyAvailable: false, inCloud: true)
+        let notUploaded = PhotoKitMappers.ResourceProbe(locallyAvailable: true, inCloud: false)
+        func shown(_ files: [(type: PHAssetResourceType, probe: PhotoKitMappers.ResourceProbe)]) -> PhotoKitMappers.Availability {
+            PhotoKitMappers.availability(files: files, cloudShared: false)
+        }
+        #expect(shown([(.photo, here), (.fullSizePhoto, away)]) == .init(locallyAvailable: false, inCloud: true))
+        #expect(shown([(.photo, away), (.fullSizePhoto, here)]) == .init(locallyAvailable: true, inCloud: true))
+        #expect(shown([(.video, here), (.fullSizeVideo, away)]) == .init(locallyAvailable: false, inCloud: true))
+        // Not edited: the original decides. A new edit's original can be in iCloud before its render is.
+        #expect(shown([(.photo, here)]) == .init(locallyAvailable: true, inCloud: true))
+        #expect(shown([(.photo, away), (.fullSizePhoto, notUploaded)]) == .init(locallyAvailable: true, inCloud: true))
     }
 
     @Test func inCloudFalseImpliesLocalWhenLocalProbeMissing() {

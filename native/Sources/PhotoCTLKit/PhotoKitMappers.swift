@@ -244,7 +244,25 @@ enum PhotoKitMappers {
         if media.isEmpty {
             media = resources.filter { !recipeTypes.contains($0.type) }
         }
-        return availability(probes: media.map(probe), cloudShared: sourceType.contains(.typeCloudShared))
+        return availability(
+            files: media.map { (type: $0.type, probe: probe($0)) },
+            cloudShared: sourceType.contains(.typeCloudShared)
+        )
+    }
+
+    /// Photos shows the edited render when there is one, and refuses without
+    /// a download when only the original is on this Mac. So the render alone
+    /// says whether an edited asset can be shown.
+    static func availability(
+        files: [(type: PHAssetResourceType, probe: ResourceProbe)],
+        cloudShared: Bool
+    ) -> Availability {
+        var result = availability(probes: files.map(\.probe), cloudShared: cloudShared)
+        let renders = files.filter { $0.type == .fullSizePhoto || $0.type == .fullSizeVideo }
+        if !renders.isEmpty {
+            result.locallyAvailable = availability(probes: renders.map(\.probe), cloudShared: cloudShared).locallyAvailable
+        }
+        return result
     }
 
     private static let recipeTypes: Set<PHAssetResourceType> = [
