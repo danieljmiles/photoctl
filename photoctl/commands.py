@@ -39,6 +39,10 @@ MAX_CATALOG_ROWS = 10_000
 DEFAULT_IMAGE_WIDTH = 2048
 #: `lookup` answers at most this many ids in one call.
 MAX_LOOKUP_IDS = 50
+#: One picture shows at most this many photos, this many to a row. The host
+#: draws by the same numbers.
+MAX_SHEET_PHOTOS = 24
+SHEET_COLUMNS = 4
 #: `duplicates` returns at most this many groups in one call.
 MAX_DUPLICATE_GROUPS = 200
 
@@ -62,8 +66,12 @@ NEGATIVE_VALUE_FLAGS = frozenset(
         "--offset",
         "--days",
         "--image-width",
+        "--zoom",
     }
 )
+
+
+ZOOM_HELP = "Show the part around this point at full resolution, in fractions from the top left"
 
 
 def normalize_negative_values(tokens: Sequence[str]) -> list[str]:
@@ -181,6 +189,18 @@ def _image_width_type(value: str) -> int:
     return parsed
 
 
+def zoom_type(value: str) -> str:
+    """`X,Y`: the middle of the part to show, in fractions from the top left."""
+
+    try:
+        x, y = (float(part) for part in value.split(","))
+    except ValueError:
+        x = y = -1
+    if not (0 <= x <= 1 and 0 <= y <= 1):
+        raise argparse.ArgumentTypeError("expected X,Y from 0 to 1, for example 0.5,0.3")
+    return value
+
+
 def _duplicate_limit_type(value: str) -> int:
     try:
         parsed = int(value)
@@ -243,9 +263,9 @@ With {filters}, one call reads at most
 there; --cursor start pages through the rest.
 
 """
-LIST_SCAN_NOTE = SCAN_NOTE.format(filters="--subtype, --local, or --in-cloud")
+LIST_SCAN_NOTE = SCAN_NOTE.format(filters="--subtype, --unedited, --local, or --in-cloud")
 SEARCH_SCAN_NOTE = SCAN_NOTE.format(
-    filters="search text, --near, --keyword,\n--subtype, --local, or --in-cloud"
+    filters="search text, --near, --keyword,\n--subtype, --unedited, --local, or --in-cloud"
 )
 
 
@@ -270,6 +290,7 @@ def _add_output_flags(parser: argparse.ArgumentParser, *, previews: bool, icloud
         metavar="PIXELS",
         help=shown(f"Longest side of the preview (1-{DEFAULT_IMAGE_WIDTH}, default {DEFAULT_IMAGE_WIDTH})"),
     )
+    parser.add_argument("--zoom", type=zoom_type, metavar="X,Y", help=shown(ZOOM_HELP))
     parser.add_argument(
         "--image-mode",
         dest="image_mode",
@@ -301,6 +322,7 @@ def _add_asset_filters(parser: argparse.ArgumentParser, *, dates: bool, favorite
     availability = parser.add_mutually_exclusive_group()
     availability.add_argument("--in-cloud", action="store_true", dest="in_cloud", help="Only assets stored in iCloud (they can be on this Mac too)")
     availability.add_argument("--local", action="store_true", help="Only assets that can be shown without a download")
+    parser.add_argument("--unedited", action="store_true", help="Only assets that were not edited, in Photos or another app")
     parser.add_argument("--subtype", choices=SUBTYPE_CHOICES, metavar="KIND", help=", ".join(SUBTYPE_CHOICES))
     parser.add_argument(
         "--sort",

@@ -19,7 +19,9 @@ public protocol PhotoLibraryServing: AnyObject, Sendable {
     func duplicates(_ query: DuplicateQuery) throws -> DuplicatesPayload
     func selection() throws -> SelectionPayload
     func stats() throws -> StatsPayload
-    func requestPreview(token: String, width: Int, allowNetwork: Bool) throws -> Data
+    func requestPreview(token: String, width: Int, zoom: PreviewZoom?, allowNetwork: Bool) throws -> Data
+    /// One picture of all of them, each with its id underneath.
+    func requestSheet(_ items: [LookupItem], width: Int, allowNetwork: Bool) throws -> PhotoSheet
     /// Stream one resource into `descriptor`, which the caller owns.
     func exportResource(
         token: String,
@@ -28,4 +30,16 @@ public protocol PhotoLibraryServing: AnyObject, Sendable {
         descriptor: Int32,
         cancelled: @escaping () -> Bool
     ) throws -> ExportedResource
+}
+
+/// Several photos in one picture.
+public struct PhotoSheet: Sendable {
+    public var jpeg: Data
+    /// Ids of the photos that look like one scene, a group each.
+    public var similar: [[Int]]
+
+    public init(jpeg: Data, similar: [[Int]] = []) {
+        self.jpeg = jpeg
+        self.similar = similar
+    }
 }

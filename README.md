@@ -89,7 +89,7 @@ Restart Claude Desktop or Antigravity, or start a new session in the other apps.
 
 ![The beach panorama PhotoCTL sent to Claude, open in Claude's image viewer](https://cdn.macstories.net/images/uploads/2026/11/10/photoctl-claude-preview-1794309151128-bb37866d12.png)
 
-AI apps get 18 tools to browse, search, inspect, compare, and export, and `photoctl_preview` sends the image itself, so the model can actually look at a photo before it answers. That's the picture Claude received above, after I asked which of my summer panoramas would make the best wallpaper. Every tool is read-only except `photoctl_export`, which creates new files and still never touches your library. AI apps can only export into folders you allow. That's `~/Pictures/PhotoCTL` to start with, and you can add others:
+AI apps get 10 tools to browse, search, inspect, compare, and export, and `photoctl_preview` sends the image itself, so the model can actually look at a photo before it answers. That's the picture Claude received above, after I asked which of my summer panoramas would make the best wallpaper. Every tool is read-only except `photoctl_export`, which creates new files and still never touches your library. AI apps can only export into folders you allow. That's `~/Pictures/PhotoCTL` to start with, and you can add others:
 
 ```bash
 photoctl mcp export-folders add ~/Desktop/Exports

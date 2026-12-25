@@ -168,6 +168,8 @@ class Executor:
                 duration_seconds=time.perf_counter() - started,
                 offset=None,
             )
+            if _is_cursor_page(payload["result"]) and payload["result"].get("nextCursor") and not payload["truncated"]:
+                payload["result"]["note"] = f"One result holds {asked} of these rows. nextCursor has the rest."
         return payload
 
     def _invoke(self, argv: list[str], cancel: threading.Event | None = None) -> tuple[int, str, str]:

@@ -2,6 +2,23 @@
 
 All notable changes to PhotoCTL are recorded here. PhotoCTL uses semantic versioning.
 
+## Unreleased
+
+### Search
+
+- `preview` takes `--zoom X,Y` to show one part of a photo at full resolution. AI apps get the same.
+- `--unedited` lists only what nobody has edited. AI apps get the same as `unedited`.
+
+### AI apps
+
+- A page of search results that is shorter than its `limit` says why, and that `nextCursor` has the rest.
+- **PhotoCTL takes far less of an AI app's context.** A list of photos is about a fifth of its former size and is sent once instead of twice, and the tool descriptions are less than half. Answers leave out empty fields and spare identifiers. `photoctl_lookup` has the whole record.
+- Ten tools are listed instead of 18. The other eight are covered by `photoctl_search`, `photoctl_lookup`, and `photoctl_run`, and still work when called.
+- **`photoctl_preview` shows up to 24 photos in one picture**, each with its id, so an app can choose between them in one look. In Terminal, give `preview` several ids. A photo drawn from a small copy because it is only in iCloud says so. Two to four are drawn large with small faces enlarged below, and in a larger set `similar` groups those of one scene.
+- `photoctl mcp raw-default on` makes `raw` the default `subtype` of `photoctl_search`. It is off to start with.
+- **AI apps no longer choose when to use iCloud.** A preview, an export, or a search of what images show gets a copy good enough for the job, from this Mac when there is one. A preview fetches one of its own size instead of the original. In Terminal, `--icloud` still decides.
+- Previews are 756 pixels wide by default, half the cost of 1024. `width` goes up to 2048.
+
 ## 1.1.0
 
 ### AI apps
