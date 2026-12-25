@@ -491,19 +491,34 @@ def _maybe_draw_preview(response: dict[str, Any], *, json_mode: bool, argv: list
 
 
 def request_preview(
-    token: str,
+    token: str | list[str],
     *,
     width: int = 2048,
+    zoom: str | None = None,
     icloud: bool = False,
     timeout: float = 90,
 ) -> bytes:
-    """Ask the host for a derived JPEG preview. Does not change Photos."""
+    """Ask the host for a derived JPEG preview. Does not change Photos.
 
-    argv = ["show", "--images", "--image-width", str(width)]
+    Several ids come back in one picture, four to a row, each labelled.
+    """
+
+    return request_sheet(token, width=width, zoom=zoom, icloud=icloud, timeout=timeout)[0]
+
+
+def request_sheet(
+    token: str | list[str], *, width: int, zoom: str | None = None, icloud: bool = False, timeout: float = 90
+) -> tuple[bytes, list[list[int]]]:
+    """The preview, and the ids in it that look like one scene, a group each."""
+
+    tokens = [token] if isinstance(token, str) else [str(item) for item in token]
+    argv = ["show" if isinstance(token, str) else "lookup", "--images", "--image-width", str(width)]
+    if zoom is not None:
+        argv += ["--zoom", zoom]
     if icloud:
         argv.append("--icloud")
     # After `--`, an id that starts with a dash is still an id.
-    argv += ["--", str(token)]
+    argv += ["--", *tokens]
     try:
         response = _run_request(validate_hosted_argv(argv), timeout=timeout)
     except CapabilityPolicyError as exc:
@@ -536,7 +551,7 @@ def request_preview(
             failure.get("message")
             or "Photos did not return a preview. Use --icloud if the original is only in iCloud.",
         )
-    return preview
+    return preview, response.get("previewSimilar") or []
 
 
 def request_export(

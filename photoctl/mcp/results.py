@@ -59,10 +59,6 @@ def envelope(
     }
 
 
-def text_content(structured: dict[str, Any]) -> str:
-    return json.dumps(structured, ensure_ascii=False, separators=(",", ":"))
-
-
 def _structured(parsed: Any, *, offset: int | None, max_offset: int) -> tuple[Any, bool]:
     """Return the result payload and whether rows were dropped from it."""
 

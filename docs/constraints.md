@@ -93,7 +93,7 @@ takes an asset accepts all three.
 
 ## MCP
 
-- The server is named `photoctl`. [MCP](mcp.md) lists its 18 tools,
+- The server is named `photoctl`. [MCP](mcp.md) lists its 10 tools,
   and four more while editing is on.
 - On MCP 2026-07-28 the server also serves the `photos` skill from
   `photoctl/skills/photos/SKILL.md`, so the installed package carries it.

@@ -110,6 +110,9 @@ def register_mcp_command(sub: argparse._SubParsersAction) -> argparse.ArgumentPa
                          metavar="ACTION", help="list (default), add, or remove")
     folders.add_argument("folder", nargs="?", metavar="FOLDER", help="The folder to add or remove")
 
+    raw = action("raw-default", "Whether photoctl_search looks for RAW photos when no subtype is given")
+    raw.add_argument("state", nargs="?", choices=("on", "off"), help="on or off (default); without it, show which")
+
     action("tools", "List the MCP tools")
     action("doctor", "Show the launcher, the tools, and the connections")
 
@@ -172,7 +175,9 @@ def _dispatch(args: argparse.Namespace, *, json_mode: bool) -> int:
         return run_tools(json_mode)
     if action == "export-folders":
         return run_export_folders(args, json_mode)
-    print("Unknown mcp action. Use serve, install, uninstall, status, config, doctor, token, export-folders, or tools.", file=sys.stderr)
+    if action == "raw-default":
+        return run_raw_default(args, json_mode)
+    print("Unknown mcp action. Use serve, install, uninstall, status, config, doctor, token, export-folders, raw-default, or tools.", file=sys.stderr)
     return 2
 
 
@@ -442,6 +447,19 @@ def run_export_folders(args: argparse.Namespace, json_mode: bool) -> int:
             print(f"  {item}")
     else:
         print("photoctl_export is off: no folder is allowed. Add one with `photoctl mcp export-folders add <folder>`.")
+    return 0
+
+
+def run_raw_default(args: argparse.Namespace, json_mode: bool) -> int:
+    from .. import preferences
+
+    if args.state:
+        preferences.set_raw_by_default(args.state == "on")
+    on = preferences.raw_by_default()
+    if json_mode:
+        emit_json({"ok": True, "rawDefault": on})
+    else:
+        print("photoctl_search looks for RAW photos unless a call names another subtype." if on else "photoctl_search looks for every kind of photo.")
     return 0
 
 

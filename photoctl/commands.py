@@ -39,6 +39,10 @@ MAX_CATALOG_ROWS = 10_000
 DEFAULT_IMAGE_WIDTH = 2048
 #: `lookup` answers at most this many ids in one call.
 MAX_LOOKUP_IDS = 50
+#: One picture shows at most this many photos, this many to a row. The host
+#: draws by the same numbers.
+MAX_SHEET_PHOTOS = 24
+SHEET_COLUMNS = 4
 #: `duplicates` returns at most this many groups in one call.
 MAX_DUPLICATE_GROUPS = 200
 
@@ -259,9 +263,9 @@ With {filters}, one call reads at most
 there; --cursor start pages through the rest.
 
 """
-LIST_SCAN_NOTE = SCAN_NOTE.format(filters="--subtype, --local, or --in-cloud")
+LIST_SCAN_NOTE = SCAN_NOTE.format(filters="--subtype, --unedited, --local, or --in-cloud")
 SEARCH_SCAN_NOTE = SCAN_NOTE.format(
-    filters="search text, --near, --keyword,\n--subtype, --local, or --in-cloud"
+    filters="search text, --near, --keyword,\n--subtype, --unedited, --local, or --in-cloud"
 )
 
 
@@ -318,6 +322,7 @@ def _add_asset_filters(parser: argparse.ArgumentParser, *, dates: bool, favorite
     availability = parser.add_mutually_exclusive_group()
     availability.add_argument("--in-cloud", action="store_true", dest="in_cloud", help="Only assets stored in iCloud (they can be on this Mac too)")
     availability.add_argument("--local", action="store_true", help="Only assets that can be shown without a download")
+    parser.add_argument("--unedited", action="store_true", help="Only assets that were not edited, in Photos or another app")
     parser.add_argument("--subtype", choices=SUBTYPE_CHOICES, metavar="KIND", help=", ".join(SUBTYPE_CHOICES))
     parser.add_argument(
         "--sort",

@@ -57,6 +57,18 @@ def set_export_folders(folders: list[str]) -> None:
     save(data)
 
 
+def raw_by_default() -> bool:
+    """Whether `photoctl_search` looks for RAW photos when no subtype is given."""
+
+    return load().get("mcpRawDefault") is True
+
+
+def set_raw_by_default(on: bool) -> None:
+    data = load()
+    data["mcpRawDefault"] = on
+    save(data)
+
+
 def mcp_installed_clients() -> list[str]:
     value = load().get("mcpClients")
     if not isinstance(value, list):

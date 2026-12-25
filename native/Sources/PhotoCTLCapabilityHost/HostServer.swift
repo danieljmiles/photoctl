@@ -127,7 +127,8 @@ enum HostRuntime {
                         stdout: output.stdout,
                         stderr: output.stderr,
                         preview: output.preview,
-                        previewError: output.previewError
+                        previewError: output.previewError,
+                        previewSimilar: output.similar
                     )
                 )
             } catch {

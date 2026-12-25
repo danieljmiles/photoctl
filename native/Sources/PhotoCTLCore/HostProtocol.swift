@@ -253,13 +253,16 @@ public struct HostRunResult: Sendable, Equatable, Codable {
     /// Set when a preview was asked for and could not be made. Absent from
     /// the frame otherwise, so older clients read the result unchanged.
     public var previewError: HostPreviewError?
+    /// Ids of photos in the preview that look like one scene, a group each.
+    public var previewSimilar: [[Int]]?
 
     public init(
         exitCode: Int,
         stdout: Data,
         stderr: Data,
         preview: Data? = nil,
-        previewError: HostPreviewError? = nil
+        previewError: HostPreviewError? = nil,
+        previewSimilar: [[Int]]? = nil
     ) {
         status = "completed"
         protocolVersion = PhotoCTLInfo.protocolVersion
@@ -271,6 +274,7 @@ public struct HostRunResult: Sendable, Equatable, Codable {
         stderrRelayed = false
         previewBase64 = preview?.base64EncodedString() ?? ""
         self.previewError = previewError
+        self.previewSimilar = previewSimilar
     }
 }
 

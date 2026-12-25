@@ -11,6 +11,7 @@ from ..commands import (
     MAX_DUPLICATE_GROUPS,
     MAX_LIMIT,
     MAX_LOOKUP_IDS,
+    MAX_SHEET_PHOTOS,
     MAX_OFFSET,
     SUBTYPE_CHOICES,
 )
@@ -18,7 +19,7 @@ from ..edit import AREA_KINDS, SLIDERS, editing_on
 from ..mark import ALBUMS, MAX_MARK_PHOTOS
 from .files import FILE_INPUT_SCHEMA
 from .preview import DEFAULT_WIDTH
-from .schema import TOOL_OUTPUT_SCHEMA, array_prop, boolean_prop, integer_prop, object_schema, string_prop
+from .schema import array_prop, boolean_prop, integer_prop, object_schema, shown, string_prop
 
 DATE_FORMS = "YYYY-MM-DD, YYYY-MM-DD HH:MM, or ISO-8601"
 ASSET_ID = string_prop("id from a result.", max_length=512)
@@ -27,6 +28,7 @@ SLIDER_HINTS = {
     "exposure": "stops", "shadows": "positive lifts", "warmth": "10 is visible", "tint": "positive is magenta",
     "straighten": "degrees clockwise",
 }
+MEDIA_TYPES = ["photo", "image", "video", "audio", "all"]
 
 ArgvBuilder = Callable[[dict[str, Any]], list[str]]
 #: A tool that is not one CLI call. It returns the result envelope, and may
@@ -50,6 +52,8 @@ class ToolSpec:
     handler: Handler | None = None
     #: Listed and callable only while the user has editing turned on.
     editing: bool = False
+    #: False for a tool that another one covers. It still works when called.
+    listed: bool = True
 
     def descriptor(self, *, files: bool = False) -> dict[str, Any]:
         """The tool as `tools/list` shows it. Only an app that can send files
@@ -59,12 +63,18 @@ class ToolSpec:
         if not files and FILE_ARGUMENT in schema["properties"]:
             path_only = schema["properties"][FILE_ARGUMENT]["anyOf"][0]
             schema = {**schema, "properties": {**schema["properties"], FILE_ARGUMENT: path_only}}
+        if self.name == "photoctl_search":
+            from .. import preferences
+
+            if preferences.raw_by_default():
+                properties = schema["properties"]
+                subtype = {**properties["subtype"], "default": "raw", "description": RAW_NOTE}
+                schema = {**schema, "properties": {**properties, "subtype": subtype}}
         return {
             "name": self.name,
             "title": self.title,
             "description": self.description,
-            "inputSchema": schema,
-            "outputSchema": TOOL_OUTPUT_SCHEMA,
+            "inputSchema": shown(schema),
             "annotations": {
                 "title": self.title,
                 "readOnlyHint": self.read_only,
@@ -102,6 +112,8 @@ def _base_flags(argv: list[str], arguments: dict[str, Any]) -> None:
 
     _opt(argv, "--type", arguments.get("type"))
     _opt(argv, "--subtype", arguments.get("subtype"))
+    if arguments.get("unedited") is True:
+        argv.append("--unedited")
     _opt(argv, "--sort", arguments.get("sort"))
     _opt(argv, "--limit", arguments.get("limit"))
     cursor = arguments.get("cursor")
@@ -146,8 +158,8 @@ def _content_flags(argv: list[str], arguments: dict[str, Any]) -> None:
     _text(argv, "--keyword", arguments.get("keyword"))
     _text(argv, "--text-in-image", arguments.get("text_in_image"))
     _text(argv, "--label", arguments.get("label"))
-    if arguments.get("icloud") is True:
-        argv.append("--icloud")
+    if arguments.get("text_in_image") or arguments.get("label"):
+        argv.append("--icloud")  # Only these read the image.
 
 
 def _query_schema(
@@ -164,61 +176,35 @@ def _query_schema(
     """
 
     properties: dict[str, Any] = {
-        "type": string_prop("Media type filter.", enum=["photo", "image", "video", "audio", "all"]),
-        "subtype": string_prop("Photo or video kind.", enum=list(SUBTYPE_CHOICES)),
+        "type": string_prop("photo covers every still image, screenshots too.", enum=MEDIA_TYPES),
+        "subtype": string_prop(enum=[*SUBTYPE_CHOICES, "any"]),
+        "unedited": boolean_prop("Only photos nobody has edited."),
         "sort": string_prop(
-            "Newest first by: date (taken), modified (last changed in Photos), or added (joined the library; macOS 26).",
-            enum=["date", "modified", "added"],
+            "Newest first by date taken (default), date modified, or date added.", enum=["date", "modified", "added"]
         ),
-        "limit": integer_prop("Rows per page (1-500).", minimum=1, maximum=MAX_LIMIT),
-        "cursor": string_prop(
-            "The nextCursor a previous page returned. Omit for the first page. Pages go on to the end "
-            "of the library; repeat the same filters, changing only limit.",
-            max_length=40_000,
-        ),
-        "offset": integer_prop(
-            "Old paging: skip the first N matches (0-499), never past the first 500. Prefer cursor.",
-            minimum=0,
-            maximum=MAX_OFFSET,
-        ),
+        "limit": integer_prop("Rows per page, 1-500. Default 25.", minimum=1, maximum=MAX_LIMIT),
+        "cursor": string_prop("nextCursor of the last page. Repeat the same filters.", max_length=40_000),
+        # Paging before cursors: never past the first 500 matches.
+        "offset": integer_prop("Skip the first N matches.", minimum=0, maximum=MAX_OFFSET) | {"deprecated": True},
     }
     if include_favorites:
-        properties["favorites"] = boolean_prop(
-            "true: only favorites. false: only assets that are not favorites. Does not change favorite state."
-        )
+        properties["favorites"] = boolean_prop("true: only favorites. false: only the rest.")
     if include_dates:
         properties["since"] = string_prop(f"Taken at or after {DATE_FORMS}.", max_length=32)
-        properties["until"] = string_prop(f"Taken at or before {DATE_FORMS}.", max_length=32)
-        properties["days"] = integer_prop("Taken in the last N days. Not with since or until.", minimum=1, maximum=3650)
-        properties["added_since"] = string_prop("Added to the library at or after YYYY-MM-DD (macOS 26).", max_length=32)
-        properties["added_until"] = string_prop("Added to the library at or before YYYY-MM-DD (macOS 26).", max_length=32)
+        properties["until"] = string_prop("Taken at or before. A date includes that day.", max_length=32)
+        properties["days"] = integer_prop("Taken in the last N days.", minimum=1, maximum=3650)
+        properties["added_since"] = string_prop("Added to the library since YYYY-MM-DD.", max_length=32)
+        properties["added_until"] = string_prop("Added until YYYY-MM-DD.", max_length=32)
     if include_album_and_geo:
         properties["album"] = string_prop("Album title.", max_length=512)
-        properties["album_id"] = string_prop("Album numeric id or Photos identifier.", max_length=512)
-        properties["near"] = string_prop("Latitude,longitude center for a location filter.", max_length=64)
-        properties["radius"] = {
-            "type": "number",
-            "description": "Search radius in kilometers. Needs near.",
-            "minimum": 0.001,
-            "maximum": 1000,
-        }
-        properties["keyword"] = string_prop("An exact keyword from Photos (macOS 27).", max_length=512)
-        properties["text_in_image"] = string_prop(
-            "Text Vision must read in the image, computed on this Mac. Slow: at most 100 images a page. "
-            "Images not on this Mac count as unreadable, not as misses, unless icloud is true.",
-            max_length=512,
-        )
-        properties["label"] = string_prop(
-            "A label Vision's classifier must give the image, for example dog, beach, or document.",
-            max_length=128,
-        )
-        properties["icloud"] = boolean_prop("Let Vision download originals that are only in iCloud. Ask the user first.")
+        properties["album_id"] = string_prop(max_length=512)
+        properties["near"] = string_prop("latitude,longitude", max_length=64)
+        properties["radius"] = {"type": "number", "description": "Kilometers around near.", "minimum": 0.001, "maximum": 1000}
+        properties["keyword"] = string_prop("An exact Photos keyword.", max_length=512)
+        properties["text_in_image"] = string_prop("Text to read in the image. Slow: 100 images a page.", max_length=512)
+        properties["label"] = string_prop("What the image shows, such as dog, beach, or document. As slow.", max_length=128)
     if include_query:
-        properties["query"] = string_prop(
-            "Album title, filename, caption, keyword, or identifier text. Sent after `--`, so text "
-            "that starts with a dash stays text.",
-            max_length=512,
-        )
+        properties["query"] = string_prop("Text in a filename, caption, keyword, or album title.", max_length=512)
     return object_schema(properties)
 
 
@@ -248,7 +234,23 @@ def _recent_argv(arguments: dict[str, Any]) -> list[str]:
     return argv
 
 
+#: What an agent is told wherever the user's own default narrows a search.
+RAW_NOTE = "Filtered for RAW only, as set by the user. Only override with their specific permission."
+
+
+def raw_applies(arguments: dict[str, Any]) -> bool:
+    """Whether a search gets the user's default because it names no subtype."""
+
+    from .. import preferences
+
+    return not arguments.get("subtype") and arguments.get("type") not in {"video", "audio"} and preferences.raw_by_default()
+
+
 def _search_argv(arguments: dict[str, Any]) -> list[str]:
+    if raw_applies(arguments):
+        arguments = {**arguments, "subtype": "raw"}
+    if arguments.get("subtype") == "any":
+        arguments = {**arguments, "subtype": None}
     argv = ["search"]
     _base_flags(argv, arguments)
     _date_flags(argv, arguments)
@@ -312,9 +314,8 @@ def _export_argv(arguments: dict[str, Any]) -> list[str]:
     argv = ["export", f"--out={destination}"]
     for role in arguments.get("resources") or []:
         argv.extend(["--resource", str(role)])
-    if arguments.get("icloud") is True:
-        argv.append("--icloud")
-    return [*argv, "--", str(arguments["asset_id"])]
+    # Wherever Photos keeps the file, the caller asked for it.
+    return [*argv, "--icloud", "--", str(arguments["asset_id"])]
 
 
 def _match_argv(arguments: dict[str, Any]) -> list[str]:
@@ -334,6 +335,12 @@ def _run_argv(arguments: dict[str, Any]) -> list[str]:
     return [str(item) for item in args]
 
 
+def _preview_handler(arguments: dict[str, Any]) -> dict[str, Any]:
+    from .preview import preview_result
+
+    return preview_result(arguments)
+
+
 def _edit_handler(action: str) -> Handler:
     def handler(arguments: dict[str, Any]) -> dict[str, Any]:
         from .edit import edit_result
@@ -347,12 +354,6 @@ def _mark_handler(arguments: dict[str, Any]) -> dict[str, Any]:
     from .edit import mark_result
 
     return mark_result(arguments)
-
-
-def _preview_handler(arguments: dict[str, Any]) -> dict[str, Any]:
-    from .preview import preview_result
-
-    return preview_result(arguments)
 
 
 def _view_props() -> dict[str, Any]:
@@ -464,7 +465,6 @@ def _edit_schema() -> dict[str, Any]:
             "uncropped": boolean_prop("Show the uncropped photo, to read positions."),
             "compare": boolean_prop("Show the original and the edit in one picture."),
             **_view_props(),
-            "icloud": boolean_prop("Allow downloading the original from iCloud. Ask the user first."),
         },
         required=["asset_id"],
     )
@@ -474,7 +474,7 @@ TOOLS: list[ToolSpec] = [
     ToolSpec(
         name="photoctl_doctor",
         title="Check PhotoCTL",
-        description="Report PhotoCTL installation, Capability Host, and Photos authorization without changing the library.",
+        description="Check the installation and Photos access. Use it when a tool reports a problem, and follow its fix.",
         input_schema=object_schema({}),
         argv=_literal("doctor", "--for-agent"),
     ),
@@ -484,23 +484,17 @@ TOOLS: list[ToolSpec] = [
         description="Report read-only Photos features, which metadata this Mac can read, command scope, and host protocol.",
         input_schema=object_schema({}),
         argv=_literal("capabilities"),
+        listed=False,
     ),
     ToolSpec(
         name="photoctl_albums",
         title="List Photo Albums",
-        description=(
-            "List user, smart, or shared albums with numeric id, identifier, title, and estimated count. "
-            "When the list does not fit one result, it says so and gives nextOffset; pass it back as offset."
-        ),
+        description="List albums. A list that does not fit gives nextOffset.",
         input_schema=object_schema(
             {
-                "kind": string_prop("Album kind.", enum=["user", "smart", "shared", "all"]),
-                "limit": integer_prop("Optional cap. Default is all albums.", minimum=1, maximum=MAX_CATALOG_ROWS),
-                "offset": integer_prop(
-                    "Skip the first N albums (0-10000). Use the nextOffset a cut result gives.",
-                    minimum=0,
-                    maximum=MAX_CATALOG_ROWS,
-                ),
+                "kind": string_prop(enum=["user", "smart", "shared", "all"]),
+                "limit": integer_prop("Default is all.", minimum=1, maximum=MAX_CATALOG_ROWS),
+                "offset": integer_prop("nextOffset of the last result.", minimum=0, maximum=MAX_CATALOG_ROWS),
             }
         ),
         argv=_albums_argv,
@@ -518,16 +512,18 @@ TOOLS: list[ToolSpec] = [
             }
         ),
         argv=_folders_argv,
+        listed=False,
     ),
     ToolSpec(
         name="photoctl_show",
         title="Show Asset",
         description="Show one asset by numeric id or Photos identifier, plus albums that contain it.",
         input_schema=object_schema(
-            {"asset_id": string_prop("Numeric PhotoCTL id or Photos identifier.", max_length=512)},
+            {"asset_id": ASSET_ID},
             required=["asset_id"],
         ),
         argv=_show_argv,
+        listed=False,
     ),
     ToolSpec(
         name="photoctl_recent",
@@ -540,14 +536,14 @@ TOOLS: list[ToolSpec] = [
         ),
         input_schema=_query_schema(include_dates=True),
         argv=_recent_argv,
+        listed=False,
     ),
     ToolSpec(
         name="photoctl_search",
         title="Search Assets",
         description=(
-            "Search by album title, filename, caption, keyword, or identifier, and filter by album, "
-            "location, keyword, text Vision reads in the image, or a Vision label. Paged with cursor "
-            "like photoctl_recent. Text in images and labels are computed on this Mac, not Photos' index."
+            "List photos and videos, newest first, with any filters. No filters lists the most recent. nextCursor "
+            "means there is more. The defaults are the user's choice: do not widen them unless the user asks."
         ),
         input_schema=_query_schema(include_dates=True, include_album_and_geo=True, include_query=True),
         argv=_search_argv,
@@ -557,22 +553,23 @@ TOOLS: list[ToolSpec] = [
         title="Show Asset Info",
         description="Full read-only record for one asset: dates taken and added, location, albums, files, caption, keywords, rating.",
         input_schema=object_schema(
-            {"asset_id": string_prop("Numeric PhotoCTL id or Photos identifier.", max_length=512)},
+            {"asset_id": ASSET_ID},
             required=["asset_id"],
         ),
         argv=_info_argv,
+        listed=False,
     ),
     ToolSpec(
         name="photoctl_lookup",
         title="Look Up Several Assets",
         description=(
-            f"Full records for up to {MAX_LOOKUP_IDS} assets in one call, one result per input in the "
-            "order given: found, not_found, or duplicate (an earlier input named the same asset)."
+            f"Full records of up to {MAX_LOOKUP_IDS} photos: location, albums, files, sizes, caption, keywords, "
+            "rating."
         ),
         input_schema=object_schema(
             {
                 "asset_ids": array_prop(
-                    "Numeric PhotoCTL ids or Photos identifiers.",
+                    "ids from results.",
                     items={"type": "string", "maxLength": 512},
                     min_items=1,
                     max_items=MAX_LOOKUP_IDS,
@@ -585,19 +582,18 @@ TOOLS: list[ToolSpec] = [
     ToolSpec(
         name="photoctl_preview",
         title="Preview Asset Image",
-        description=(
-            "Return a JPEG preview of one asset as an image you can see, plus its size and source. "
-            "A video gives its poster frame. A derived preview, not the original file: use "
-            "photoctl_export for originals. Without icloud, an asset only in iCloud reports why no "
-            "image came back instead of downloading."
-        ),
+        description="See a photo or a frame of a video, or many at once in one picture to choose between them.",
         input_schema=object_schema(
             {
-                "asset_id": string_prop("Numeric PhotoCTL id or Photos identifier.", max_length=512),
-                "width": integer_prop("Longest side in pixels (64-2048, default 1024).", minimum=64, maximum=2048),
-                "icloud": boolean_prop("Download the image from iCloud when it is not on this Mac. Ask the user first."),
+                "asset_id": ASSET_ID,
+                "asset_ids": array_prop(
+                    f"Instead of asset_id: up to {MAX_SHEET_PHOTOS}, in one picture with the id under each. similar groups those of one scene. Two to four are drawn large, with small faces enlarged below, to compare.",
+                    items={"type": "string", "maxLength": 512},
+                    min_items=1,
+                    max_items=MAX_SHEET_PHOTOS,
+                ),
+                **_view_props(),
             },
-            required=["asset_id"],
         ),
         handler=_preview_handler,
     ),
@@ -607,11 +603,12 @@ TOOLS: list[ToolSpec] = [
         description="Read-only resource metadata for one asset. Does not write files.",
         input_schema=object_schema(
             {
-                "asset_id": string_prop("Numeric PhotoCTL id or Photos identifier.", max_length=512),
+                "asset_id": ASSET_ID,
             },
             required=["asset_id"],
         ),
         argv=_resources_argv,
+        listed=False,
     ),
     ToolSpec(
         name="photoctl_favorites",
@@ -619,15 +616,12 @@ TOOLS: list[ToolSpec] = [
         description="List favorited assets, paged with cursor. Filters: type, subtype. Does not change favorite state. Use photoctl_search for dates, album, or location.",
         input_schema=_query_schema(include_favorites=False),
         argv=_favorites_argv,
+        listed=False,
     ),
     ToolSpec(
         name="photoctl_selection",
         title="Read Photos Selection",
-        description=(
-            "The items selected in the Photos app right now. Needs Photos open and the Automation "
-            "grant; errors say which is missing. Items from a library other than the one PhotoCTL "
-            "reads are listed in notInLibrary, never guessed."
-        ),
+        description="The items selected in the Photos app now.",
         input_schema=object_schema({}),
         argv=_literal("selection"),
     ),
@@ -635,22 +629,21 @@ TOOLS: list[ToolSpec] = [
         name="photoctl_duplicates",
         title="Find Duplicate Assets",
         description=(
-            "Groups of assets that are the same file imported more than once. exact: byte-identical "
-            "originals (needs verify). unverified: same capture time, type, and dimensions, and the same "
-            "original size or a size that could not be read. Resized copies and burst siblings are never grouped."
+            "Groups of the same file imported more than once. exact (needs verify): identical bytes. unverified: "
+            "same time, type, and dimensions."
         ),
         input_schema=object_schema(
             {
-                "type": string_prop("Media type filter.", enum=["photo", "image", "video", "audio", "all"]),
+                "type": string_prop(enum=MEDIA_TYPES),
                 "since": string_prop(f"Taken at or after {DATE_FORMS}.", max_length=32),
-                "until": string_prop(f"Taken at or before {DATE_FORMS}.", max_length=32),
-                "days": integer_prop("Taken in the last N days. Not with since or until.", minimum=1, maximum=3650),
+                "until": string_prop("Taken at or before. A date includes that day.", max_length=32),
+                "days": integer_prop("Taken in the last N days.", minimum=1, maximum=3650),
                 "album": string_prop("Album title.", max_length=512),
-                "album_id": string_prop("Album numeric id or Photos identifier.", max_length=512),
-                "verify": boolean_prop("Hash the originals to confirm exact copies. Reads files."),
-                "icloud": boolean_prop("With verify, download originals that are only in iCloud. Ask the user first."),
-                "limit": integer_prop(f"Groups per call (1-{MAX_DUPLICATE_GROUPS}).", minimum=1, maximum=MAX_DUPLICATE_GROUPS),
-                "offset": integer_prop("Skip the first N groups; use nextOffset.", minimum=0, maximum=1_000_000),
+                "album_id": string_prop(max_length=512),
+                "verify": boolean_prop("Compare the originals' bytes. Slow."),
+                "icloud": boolean_prop("With verify, allow downloads from iCloud. Ask the user first."),
+                "limit": integer_prop(f"Groups per call, 1-{MAX_DUPLICATE_GROUPS}.", minimum=1, maximum=MAX_DUPLICATE_GROUPS),
+                "offset": integer_prop("nextOffset of the last result.", minimum=0, maximum=1_000_000),
             }
         ),
         argv=_duplicates_argv,
@@ -658,28 +651,18 @@ TOOLS: list[ToolSpec] = [
     ToolSpec(
         name="photoctl_export",
         title="Export Asset Files",
-        description=(
-            "Copy an asset's files into a folder on this Mac: original (default), edited, live "
-            "(Live Photo video), raw (RAW companion), or all. Reports each file's path, bytes, and "
-            "SHA-256. Never replaces an existing file and never changes the Photos library. Without "
-            "icloud, a file only in iCloud is reported unavailable instead of downloaded. The "
-            "destination must be inside a folder the user allowed. ~/Pictures/PhotoCTL is allowed "
-            "unless the user changed the list."
-        ),
+        description="Copy a photo's files into a folder on this Mac. Never replaces a file.",
         input_schema=object_schema(
             {
-                "asset_id": string_prop("Numeric PhotoCTL id or Photos identifier.", max_length=512),
+                "asset_id": ASSET_ID,
                 "destination": string_prop(
-                    "Required. Absolute path of the folder to write into, inside an allowed export "
-                    "folder such as ~/Pictures/PhotoCTL. Missing subfolders are created.",
-                    max_length=1024,
+                    "Absolute path of a folder inside one the user allowed, such as ~/Pictures/PhotoCTL.", max_length=1024
                 ),
                 "resources": array_prop(
-                    "Which files. Default original.",
+                    "live: the video of a Live Photo. raw: the RAW beside a JPEG. Default original.",
                     items={"type": "string", "enum": ["original", "edited", "live", "raw", "all"]},
                     max_items=5,
                 ),
-                "icloud": boolean_prop("Download files that are only in iCloud. Ask the user first."),
             },
             required=["asset_id", "destination"],
         ),
@@ -709,8 +692,7 @@ TOOLS: list[ToolSpec] = [
         input_schema=object_schema(
             {
                 "asset_id": ASSET_ID,
-                "draft": string_prop("From the preview to save.", max_length=20),
-                "icloud": boolean_prop("Allow downloading the original from iCloud. Ask the user first."),
+                "draft": string_prop(max_length=20),
             },
             required=["asset_id", "draft"],
         ),
@@ -762,10 +744,8 @@ TOOLS: list[ToolSpec] = [
         name="photoctl_match",
         title="Match a File to the Library",
         description=(
-            "Say whether a photo or video file is already in the library, and which asset it is. exact: "
-            "an asset has these very bytes. possible: only its capture date, size, or name agrees; "
-            "reason and detail say which. complete: false means a copy could still exist; the notes say "
-            "what was not checked. Reads the file, never imports it."
+            "Say whether a photo or video file is already in the library. exact: identical bytes. possible: only "
+            "its date, size, or name agrees. complete: false means a copy could still exist."
         ),
         input_schema=object_schema(
             {
@@ -777,12 +757,9 @@ TOOLS: list[ToolSpec] = [
                     ],
                 },
                 "icloud": boolean_prop(
-                    "Download same-size originals that are only in iCloud, to compare them. Ask the user first."
+                    "Allow downloads of same-size originals from iCloud. Ask the user first."
                 ),
-                "full": boolean_prop(
-                    "Look for the file's name in the whole library instead of up to 2,000 assets. Takes "
-                    "minutes on a large library. Use it when a first call says names were only partly checked."
-                ),
+                "full": boolean_prop("Look for its name in the whole library. Takes minutes."),
             },
             required=[FILE_ARGUMENT],
         ),
@@ -794,20 +771,19 @@ TOOLS: list[ToolSpec] = [
         description="Read-only counts for images, videos, favorites, user/smart/shared albums.",
         input_schema=object_schema({}),
         argv=_literal("stats"),
+        listed=False,
     ),
     ToolSpec(
         name="photoctl_run",
         title="Run PhotoCTL Command",
         description=(
-            "Run a read-only photoctl command with exact argv items (no shell), for CLI flags the "
-            "other tools do not have, such as --hidden, --in-cloud, or --local. --json is added. "
-            "Library writes, setup, export, match, and preview are refused; the last three have "
-            "their own tools."
+            "Any other read-only photoctl command, with every field: folders, stats, capabilities, resources ID, "
+            "or a list with --hidden, --local, or --in-cloud."
         ),
         input_schema=object_schema(
             {
                 "args": array_prop(
-                    "Exact photoctl argv items, for example [\"recent\", \"--hidden\"].",
+                    'Exact arguments, such as ["recent", "--hidden"].',
                     # The host takes 128 items, and the server adds --json.
                     max_items=MAX_HOSTED_ARGS - 1,
                 )

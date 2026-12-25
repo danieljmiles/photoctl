@@ -22,7 +22,7 @@ def edit_result(action: str, arguments: dict[str, Any]) -> dict[str, Any]:
     settings = dict(arguments.get("settings") or {})
     crop_to, neutral = settings.pop("cropTo", None), settings.pop("neutral", None)
     draft = arguments.get("draft")
-    if action == "preview" and not draft and not arguments.get("fresh") and set(arguments) - {"asset_id", "width", "icloud"}:
+    if action == "preview" and not draft and not arguments.get("fresh") and set(arguments) - {"asset_id", "width"}:
         # Whatever is asked next is about the last preview. Only a first look,
         # with nothing but the id, starts at what is saved.
         draft = "latest"
@@ -47,7 +47,7 @@ def edit_result(action: str, arguments: dict[str, Any]) -> dict[str, Any]:
             compare=bool(arguments.get("compare")),
             crop_to=crop_to,
             neutral=neutral,
-            icloud=bool(arguments.get("icloud")),
+            icloud=True,
         )
     except HostedBrokerError as error:
         result = {"saved": False, "code": error.code, "message": error.message}

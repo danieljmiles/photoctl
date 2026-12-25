@@ -382,7 +382,7 @@ final class FakePhotoLibrary: PhotoLibraryServing, @unchecked Sendable {
         return MarkPayload(mark, ids: rows.map(\.id), undone: undo, count: marked[mark, default: []].count)
     }
 
-    func requestPreview(token: String, width: Int, allowNetwork: Bool) throws -> Data {
+    func requestPreview(token: String, width: Int, zoom: PreviewZoom?, allowNetwork: Bool) throws -> Data {
         _ = try requireRead()
         let snapshot = try snapshot(for: token)
         if let data = previews[snapshot.row.localIdentifier] ?? previews[String(snapshot.row.id)] {
@@ -391,6 +391,11 @@ final class FakePhotoLibrary: PhotoLibraryServing, @unchecked Sendable {
             return data
         }
         throw PhotoCTLError.previewUnavailable("No preview bytes for \(token).")
+    }
+
+    func requestSheet(_ items: [LookupItem], width: Int, allowNetwork: Bool) throws -> PhotoSheet {
+        _ = try requireRead()
+        return PhotoSheet(jpeg: Data([0xFF, 0xD8, 0xFF, UInt8(items.count)]))
     }
 
     private func requireRead() throws -> AuthorizationSnapshot {

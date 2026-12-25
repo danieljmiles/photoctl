@@ -8,12 +8,14 @@ enum HostCommands {
         var stderr: Data
         var preview: Data?
         var previewError: HostPreviewError?
+        var similar: [[Int]]?
 
-        init(stdout: Data, stderr: Data = Data(), preview: Data? = nil, previewError: HostPreviewError? = nil) {
+        init(stdout: Data, stderr: Data = Data(), preview: Data? = nil, previewError: HostPreviewError? = nil, similar: [[Int]]? = nil) {
             self.stdout = stdout
             self.stderr = stderr
             self.preview = preview
             self.previewError = previewError
+            self.similar = similar
         }
     }
 
@@ -43,16 +45,24 @@ enum HostCommands {
         if case .selection = invocation.command, !invocation.json, stdout.isEmpty {
             stderr += Data("Nothing is selected in Photos.\n".utf8)
         }
-        guard invocation.wantsPreview, let token = previewToken(invocation, payload: data) else {
+        var sheet: [LookupItem]?
+        if case .lookup = invocation.command { sheet = try JSONDecoder().decode(LookupPayload.self, from: data).items }
+        let token = previewToken(invocation, payload: data)
+        guard invocation.wantsPreview, sheet != nil || token != nil else {
             return Output(stdout: stdout, stderr: stderr, preview: nil)
         }
         // The command succeeded, so a preview that cannot be made does not
         // fail it. The reason goes back with the result: dropping it made
         // every failure read "use --icloud", even with --icloud given.
         do {
+            if let sheet {
+                let preview = try library.requestSheet(sheet, width: invocation.imageWidth, allowNetwork: invocation.iCloud)
+                return Output(stdout: stdout, stderr: stderr, preview: preview.jpeg, similar: preview.similar.isEmpty ? nil : preview.similar)
+            }
             let preview = try library.requestPreview(
-                token: token,
+                token: token ?? "",
                 width: invocation.imageWidth,
+                zoom: invocation.zoom,
                 allowNetwork: invocation.iCloud
             )
             return Output(stdout: stdout, stderr: stderr, preview: preview)

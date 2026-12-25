@@ -208,13 +208,6 @@ def test_the_preview_tool_returns_an_image(host):
     assert host.requests[-1]["settings"] == {"shadows": 20}
 
 
-def test_the_tools_download_only_when_told_to(host):
-    for action, arguments in (("preview", {}), ("apply", {"draft": "1a2b"})):
-        edit_result(action, {"asset_id": "42", **arguments})
-        edit_result(action, {"asset_id": "42", "icloud": True, **arguments})
-        assert [bool(request.get("allowNetwork")) for request in host.requests[-2:]] == [False, True]
-
-
 def test_the_preview_tool_can_zoom(host):
     edit_result("preview", {"asset_id": "42", "zoomX": 0.25, "zoomY": 0.75})
     assert host.requests[-1]["zoom"] == [0.25, 0.75]
@@ -316,8 +309,9 @@ def test_a_wrong_layer_is_named(layer, message):
 
 
 def test_the_preview_tool_names_every_slider_and_crop_value():
-    """The text explains the settings, so nothing may be missing from it."""
+    """The listing shows the settings as one text, so nothing may be missing from it."""
     text = next(tool for tool in TOOLS if tool.name == "photoctl_edit_preview").descriptor()["inputSchema"]["properties"]["settings"]
+    assert set(text) == {"type", "description"}
     for name in (*(slider.name for slider in SLIDERS), "cropAspect", "cropTo", "neutral"):
         assert name in text["description"]
 
