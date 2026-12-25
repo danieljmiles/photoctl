@@ -2,11 +2,21 @@
 
 All notable changes to PhotoCTL are recorded here. PhotoCTL uses semantic versioning.
 
-## Unreleased
+## 1.1.0
 
 ### AI apps
 
-- **A page of search results no longer loses its last row and its cursor.** This could happen when `limit` was larger than the number of matches and the rows did not fit in one MCP result.
+- **Antigravity is one of the apps PhotoCTL connects.** Guided setup and `photoctl mcp install` find it, and one entry covers both the Antigravity app and its `agy` command. Installing again keeps what you set for PhotoCTL in Antigravity, such as tools you turned off, and `photoctl mcp status` says when PhotoCTL is turned off there. Based on work by cclements for MailCTL.
+- **A page of search results no longer loses its last row and its cursor.** This could happen when `limit` was larger than the number of matches and the rows did not fit in one MCP result. Found and fixed by danieljmiles.
+- The MCP guide has steps for adding PhotoCTL to the Gemini app for Mac, in accounts where Gemini offers local servers.
+
+### Reading Photos
+
+- `--local` no longer lists an edited photo whose edited version is only in iCloud. The original was on the Mac, but Photos shows the edited version, so the preview failed.
+
+### Install
+
+- The uninstaller keeps your PATH line when `~/bin` is a link to another folder that still has commands in it.
 
 ## 1.0.1
 
