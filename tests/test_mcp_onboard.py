@@ -158,12 +158,13 @@ def test_setup_prints_commands_that_work_when_photoctl_is_not_in_path(monkeypatc
 def test_mcp_install_accepts_positional_tailscale(monkeypatch, capsys):
     monkeypatch.setattr(
         "photoctl.mcp.installers.install_client",
-        lambda client, dry_run=False, port=None: {"client": client, "ok": True, "port": port},
+        lambda client, **options: {"client": client, "ok": True, **options},
     )
-    assert main(["mcp", "install", "tailscale", "--json", "--port", "7364"]) == 0
+    assert main(["mcp", "install", "tailscale", "--json", "--port", "7364", "--https-port", "8443"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] is True
     assert payload["clients"][0]["client"] == "tailscale"
+    assert (payload["clients"][0]["port"], payload["clients"][0]["https_port"]) == (7364, 8443)
 
 
 def test_tailscale_state_text():

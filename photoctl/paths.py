@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import plistlib
 import stat
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 from . import HOST_APP_NAME, HOST_EXECUTABLE_NAME, LAUNCH_AGENT_LABEL
 
@@ -44,7 +46,19 @@ def host_app_path() -> Path:
     app_dir = os.environ.get("PHOTOCTL_APP_DIR", "").strip()
     if app_dir:
         return Path(app_dir).expanduser() / HOST_APP_NAME
+    if not prefix and (installed := _launch_agent_app()):
+        return installed
     return base / "Applications" / HOST_APP_NAME
+
+
+def _launch_agent_app() -> Path | None:
+    """The host app its LaunchAgent starts. The installer reads it there too."""
+    try:
+        program = Path(plistlib.loads(launch_agent_path().read_bytes())["ProgramArguments"][0])
+    except (OSError, ValueError, LookupError, TypeError, ExpatError):
+        return None
+    app = next((parent for parent in program.parents if parent.name == HOST_APP_NAME), None)
+    return app if app and app.is_absolute() and os.path.isdir(app) else None
 
 
 def host_executable_path() -> Path:
@@ -52,9 +66,13 @@ def host_executable_path() -> Path:
 
 
 def launch_agent_path() -> Path:
+    name = f"{LAUNCH_AGENT_LABEL}.plist"
     override = os.environ.get("PHOTOCTL_LAUNCH_AGENT_DIR", "").strip()
-    base = Path(override).expanduser() if override else home() / "Library" / "LaunchAgents"
-    return base / f"{LAUNCH_AGENT_LABEL}.plist"
+    if override:
+        return Path(override).expanduser() / name
+    # An install with its own PREFIX has it in the same Library as its support folder.
+    beside = support_dir().parent.parent / "LaunchAgents" / name
+    return beside if os.path.isfile(beside) else home() / "Library" / "LaunchAgents" / name
 
 
 def bin_dir() -> Path:

@@ -272,43 +272,61 @@ def test_remote_config_without_an_endpoint_is_an_error_object(endpoint, capsys):
     assert "photoctl mcp install tailscale" in error["message"]
 
 
-def _fake_tailnet(monkeypatch, mounted):
-    """Tailscale, its Serve mount, and the endpoint service, all in memory."""
+HOST = "mac.tailnet.ts.net"
+OURS = "http://127.0.0.1:7364"
 
-    served = []
+
+def _fake_tailnet(monkeypatch, routes, funnel=()):
+    """Tailscale with one `/photoctl` route per HTTPS port, and the endpoint service, in memory."""
+
+    commands = []
 
     def run(arguments, *, timeout):
-        if arguments[:2] == ["serve", "--bg"]:
-            served.append(arguments[-1])
-            mounted[0] = arguments[-1]
-        return subprocess.CompletedProcess(arguments, 0, "{}", "")
+        if arguments == ["serve", "status", "--json"]:
+            web = {f"{HOST}:{port}": {"Handlers": {"/photoctl": {"Proxy": target}}} for port, target in routes.items()}
+            status = {"Web": web, "AllowFunnel": {f"{HOST}:{port}": True for port in funnel}}
+            return subprocess.CompletedProcess(arguments, 0, json.dumps(status), "")
+        commands.append(arguments)
+        port = int(next(item for item in arguments if item.startswith("--https=")).partition("=")[2])
+        if arguments[-1] == "off":
+            del routes[port]
+        else:
+            routes[port] = arguments[-1]
+        return subprocess.CompletedProcess(arguments, 0, "", "")
 
     monkeypatch.setattr(tailscale, "tailscale_status", lambda: {
-        "installed": True, "ready": True, "dnsName": "mac.tailnet.ts.net", "https": True, "ips": []})
+        "installed": True, "ready": True, "dnsName": HOST, "https": True, "ips": []})
     monkeypatch.setattr(tailscale, "tailscale_path", lambda: "/usr/local/bin/tailscale")
-    monkeypatch.setattr(tailscale, "require_private_serve", lambda: None)
-    monkeypatch.setattr(tailscale, "mount_target", lambda path: mounted[0])
     monkeypatch.setattr(tailscale, "_run", run)
     monkeypatch.setattr(tailscale, "install_http_agent", lambda launcher: {"ok": True})
+    monkeypatch.setattr(tailscale, "remove_http_agent", lambda: {"removed": True})
+    monkeypatch.setattr(tailscale, "http_agent_status", lambda: {"running": True})
     monkeypatch.setattr(tailscale, "http_health", lambda config: {"ok": True})
-    return served
+    monkeypatch.setattr(tailscale.time, "sleep", lambda seconds: None)
+    return commands
+
+
+def _set_up(**tailnet):
+    """The settings an earlier `mcp install tailscale` left."""
+
+    config = http_transport.ensure_http_config(port=7364)
+    config["tailscale"] = {"hostname": HOST, "path": "/photoctl", **tailnet}
+    http_transport.save_http_config({key: value for key, value in config.items() if key != "token"})
 
 
 def test_a_new_port_moves_photoctls_own_mount(endpoint, monkeypatch, tmp_path):
     """The service moved to the new port, then the mount refused to follow."""
 
-    config = http_transport.ensure_http_config(port=7364)
-    config["tailscale"] = {"hostname": "mac.tailnet.ts.net", "path": "/photoctl"}
-    http_transport.save_http_config(config)
-    mounted = ["http://127.0.0.1:7364"]
-    served = _fake_tailnet(monkeypatch, mounted)
+    _set_up()
+    routes = {443: OURS}
+    _fake_tailnet(monkeypatch, routes)
 
     result = tailscale.install(tmp_path / "photoctl", port=7400)
 
     assert result["ok"] is True, result.get("error")
-    assert served == ["http://127.0.0.1:7400"]
+    assert routes == {443: "http://127.0.0.1:7400"}
 
-    mounted[0] = "http://127.0.0.1:9999"
+    routes[443] = "http://127.0.0.1:9999"
     refused = tailscale.install(tmp_path / "photoctl", port=7401)
     assert refused["ok"] is False
     assert "already serves http://127.0.0.1:9999" in refused["error"]
@@ -318,36 +336,107 @@ def test_a_failed_port_change_keeps_the_old_port_and_can_be_retried(endpoint, mo
     """The new port was saved first, so a retry took PhotoCTL's own old mount
     for someone else's, and `uninstall` left it behind."""
 
-    config = http_transport.ensure_http_config(port=7364)
-    config["tailscale"] = {"hostname": "mac.tailnet.ts.net", "path": "/photoctl"}
-    http_transport.save_http_config({key: value for key, value in config.items() if key != "token"})
-    mounted = ["http://127.0.0.1:7364"]
-    _fake_tailnet(monkeypatch, mounted)
+    _set_up()
+    routes = {443: OURS}
+    _fake_tailnet(monkeypatch, routes)
     answering = tailscale._run
-    monkeypatch.setattr(tailscale, "_run", lambda arguments, *, timeout: None)
+    monkeypatch.setattr(tailscale, "_run", lambda arguments, *, timeout: (
+        answering(arguments, timeout=timeout) if "status" in arguments else None))
 
     assert tailscale.install(tmp_path / "photoctl", port=7400)["ok"] is False
     assert http_transport.load_http_config()["port"] == 7364
 
     monkeypatch.setattr(tailscale, "_run", answering)
     assert tailscale.install(tmp_path / "photoctl", port=7400)["ok"] is True
-    assert mounted == ["http://127.0.0.1:7400"]
+    assert routes == {443: "http://127.0.0.1:7400"}
 
 
 def test_a_mount_with_a_trailing_slash_is_still_photoctls(endpoint, monkeypatch):
-    config = http_transport.ensure_http_config(port=7364)
-    config["tailscale"] = {"hostname": "mac.tailnet.ts.net", "path": "/photoctl"}
-    http_transport.save_http_config(config)
-    monkeypatch.setattr(tailscale, "tailscale_path", lambda: "/usr/local/bin/tailscale")
-    monkeypatch.setattr(tailscale, "_serve_status", lambda: {
-        "Web": {"mac:443": {"Handlers": {"/photoctl": {"Proxy": "http://127.0.0.1:7364/"}}}}})
-    withdrawn = []
-    monkeypatch.setattr(tailscale, "withdraw_path", lambda *, path: withdrawn.append(path))
-    monkeypatch.setattr(tailscale, "remove_http_agent", lambda: {"removed": False})
+    _set_up()
+    routes = {443: OURS + "/"}
+    _fake_tailnet(monkeypatch, routes)
 
     assert tailscale.remove()["changed"] is True
-    assert withdrawn == ["/photoctl"]
+    assert routes == {}
     assert "//health" not in tailscale.remote_snippets({"port": 7364})["curl"]
+
+
+def test_without_an_https_port_the_route_and_the_settings_stay_as_they_were(endpoint, monkeypatch, tmp_path):
+    _set_up()
+    routes = {443: OURS}
+    commands = _fake_tailnet(monkeypatch, routes)
+    result = tailscale.install(tmp_path / "photoctl")
+    assert result["ok"] and result["url"] == f"https://{HOST}/photoctl"
+    assert commands == [["serve", "--bg", "--yes", "--https=443", "--set-path=/photoctl", OURS]]
+    assert "httpsPort" not in http_transport.load_http_config()["tailscale"]
+
+
+def test_the_https_port_moves_the_route_is_remembered_and_is_the_only_one_removed(endpoint, monkeypatch, tmp_path):
+    _set_up()
+    routes = {443: OURS, 9443: "http://127.0.0.1:9999"}
+    commands = _fake_tailnet(monkeypatch, routes)
+
+    result = tailscale.install(tmp_path / "photoctl", tailnet_port=8443)
+    assert result["ok"] is True, result.get("error")
+    assert result["url"] == f"https://{HOST}:8443/photoctl"
+    assert routes == {8443: OURS, 9443: "http://127.0.0.1:9999"}
+    assert [command[-1] for command in commands] == [OURS, "off"]  # The new one first.
+
+    assert tailscale.install(tmp_path / "photoctl")["httpsPort"] == 8443
+    assert tailscale.overview()["active"] is True
+    assert f"https://{HOST}:8443/photoctl" in tailscale.state_text(tailscale.overview())
+
+    routes[443] = OURS  # Someone's own, by hand: not the route PhotoCTL recorded.
+    assert tailscale.remove()["changed"] is True
+    assert routes == {443: OURS, 9443: "http://127.0.0.1:9999"}
+
+
+@pytest.mark.parametrize("problem", ["another program's route", "Funnel", "no answer"])
+def test_a_move_that_fails_leaves_the_old_route_working(endpoint, monkeypatch, tmp_path, problem):
+    _set_up()
+    routes = {443: OURS, **({8443: "http://127.0.0.1:9999"} if problem == "another program's route" else {})}
+    before = dict(routes)
+    _fake_tailnet(monkeypatch, routes, funnel=(8443,) if problem == "Funnel" else (10000,))
+    if problem == "no answer":
+        monkeypatch.setattr(tailscale, "http_health", lambda config: {"ok": False})
+    saved = http_transport.load_http_config()
+
+    result = tailscale.install(tmp_path / "photoctl", tailnet_port=8443, port=7400)
+    assert result["ok"] is False and result["error"]
+    assert routes == before
+    assert http_transport.load_http_config() == saved
+
+
+def test_only_funnel_on_the_port_in_use_counts(endpoint, monkeypatch):
+    _set_up(httpsPort=8443)
+    _fake_tailnet(monkeypatch, {8443: OURS}, funnel=(443,))
+    assert tailscale.overview()["active"] is True
+    _fake_tailnet(monkeypatch, {8443: OURS}, funnel=(8443,))
+    assert "exposes port 8443" in tailscale.state_text(tailscale.overview())
+
+
+def test_an_old_route_that_cannot_be_removed_is_named(endpoint, monkeypatch, tmp_path):
+    _set_up()
+    routes = {443: OURS}
+    _fake_tailnet(monkeypatch, routes)
+    answering = tailscale._run
+    monkeypatch.setattr(tailscale, "_run", lambda arguments, *, timeout: (
+        None if arguments[-1] == "off" else answering(arguments, timeout=timeout)))
+    result = tailscale.install(tmp_path / "photoctl", tailnet_port=8443)
+    assert result["ok"] is False
+    assert f"https://{HOST}:8443/photoctl" in result["error"]
+    assert "tailscale serve --https=443 --set-path=/photoctl off" in result["error"]
+
+
+@pytest.mark.parametrize("argv, said", [
+    (["tailscale", "--https-port", "0"], "1...65535"),
+    (["tailscale", "--https-port", "65536"], "1...65535"),
+    (["codex", "--https-port", "8443"], "is for tailscale"),
+])
+def test_an_https_port_that_means_nothing_is_refused(monkeypatch, capsys, argv, said):
+    monkeypatch.setattr("photoctl.mcp.installers.install_client", lambda *a, **k: pytest.fail("installed"))
+    assert main(["mcp", "install", *argv, "--json"]) == 2
+    assert said in capsys.readouterr().err
 
 
 def test_a_folder_this_account_cannot_open_is_skipped(tmp_path, monkeypatch):

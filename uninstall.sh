@@ -204,7 +204,9 @@ if [[ "$SKIP_LAUNCHSERVICES" != "1" && -n "$COMMAND" ]]; then
             # The command itself is broken (its Python is gone, say), so no
             # retry can withdraw the mount. Stopping here left no way to
             # uninstall at all.
-            echo "photoctl cannot run, so a Tailscale mount was not checked. If you shared PhotoCTL over Tailscale, run: tailscale serve --https=443 --set-path=/photoctl off" >&2
+            HTTPS_PORT="$(/usr/bin/plutil -extract tailscale.httpsPort raw -o - "$CONFIG_DIR/mcp-http.json" 2>/dev/null || true)"
+            [[ "$HTTPS_PORT" =~ ^[0-9]+$ ]] || HTTPS_PORT=443
+            echo "photoctl cannot run, so a Tailscale mount was not checked. If you shared PhotoCTL over Tailscale, run: tailscale serve --https=$HTTPS_PORT --set-path=/photoctl off" >&2
         fi
     fi
 fi

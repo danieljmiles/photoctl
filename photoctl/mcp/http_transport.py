@@ -163,7 +163,7 @@ class MCPHTTPHandler(http.server.BaseHTTPRequestHandler):
         """Refuse public Funnel traffic and foreign Origin or Host headers.
 
         Funnel is checked here, not only at setup: turning it on later for
-        port 443, for any other service, would put this endpoint online.
+        the same port, for any other service, would put this endpoint online.
         """
 
         if self.headers.get(FUNNEL_HEADER):

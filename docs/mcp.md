@@ -392,13 +392,25 @@ would leave less than 1 GB free.
 photoctl mcp install --client tailscale
 ```
 
-Setup verifies that Tailscale is connected, HTTPS is enabled, and port 443
+Setup verifies that Tailscale is connected, HTTPS is enabled, and the port
 is not exposed through public Funnel. It stores a random token in the login
 Keychain, starts the loopback endpoint on `127.0.0.1:7364`, and adds the
 `/photoctl` path to Tailscale Serve. Other service paths are left alone.
 `--port N` moves the endpoint to another loopback port, and the
 `/photoctl` path moves with it; a path that serves anything else is never
 replaced.
+
+Your other devices connect on port 443. To use another one:
+
+```bash
+photoctl mcp install tailscale --https-port 8443
+```
+
+The address is then `https://<mac>.<tailnet>.ts.net:8443/photoctl`, so connect
+your other devices again. PhotoCTL sets up the new port before it removes its
+path from the old one, and it remembers the port for later installs and
+upgrades. PhotoCTL 1.2.1 and earlier only know port 443: before you go back to
+one, run the same command with `--https-port 443`.
 
 On this Mac:
 

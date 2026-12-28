@@ -27,6 +27,8 @@ from .http_transport import (
 
 TAILSCALE_DOWNLOAD_URL = "https://tailscale.com/download/mac"
 MOUNT_PATH = f"/{SERVER_NAME}"
+#: The port other devices use, unless `--https-port` chose another.
+HTTPS_PORT = 443
 CLIENT_ID = "tailscale"
 CLIENT_NAME = "Your other devices (Tailscale)"
 STATUS_LIMIT = 1024 * 1024
@@ -129,7 +131,14 @@ def _serve_status() -> dict | None:
     return _bounded_json(proc)
 
 
-def mount_target(path: str, *, status: dict | None = None) -> str | None:
+def https_port(config: dict[str, Any] | None) -> int:
+    """The HTTPS port in use on the tailnet. Only one other than 443 is recorded."""
+    tailscale = config.get("tailscale") if isinstance(config, dict) else None
+    port = tailscale.get("httpsPort") if isinstance(tailscale, dict) else None
+    return port if type(port) is int and 1 <= port <= 65535 else HTTPS_PORT
+
+
+def mount_target(path: str, *, port: int = HTTPS_PORT, status: dict | None = None) -> str | None:
     payload = status if status is not None else (_serve_status() or {})
     web = payload.get("Web")
     if not isinstance(web, dict):
@@ -138,7 +147,7 @@ def mount_target(path: str, *, status: dict | None = None) -> str | None:
         if not isinstance(key, str) or not isinstance(value, dict):
             continue
         _, separator, raw_port = key.rpartition(":")
-        if separator and raw_port != "443":
+        if (raw_port if separator else str(HTTPS_PORT)) != str(port):
             continue
         handlers = value.get("Handlers")
         handler = handlers.get(path) if isinstance(handlers, dict) else None
@@ -148,7 +157,7 @@ def mount_target(path: str, *, status: dict | None = None) -> str | None:
     return None
 
 
-def require_private_serve() -> None:
+def require_private_serve(port: int = HTTPS_PORT) -> None:
     """Do not add a Photos endpoint to a port exposed by Tailscale Funnel."""
     result = _run(["serve", "status", "--json"], timeout=8)
     if result is None or result.returncode:
@@ -160,9 +169,9 @@ def require_private_serve() -> None:
     if not isinstance(payload, dict):
         raise TailnetError("Unexpected Tailscale Serve settings. No endpoint was published.")
     funnel = payload.get("AllowFunnel", {})
-    if not isinstance(funnel, dict) or any(enabled and str(address).endswith(":443") for address, enabled in funnel.items()):
+    if not isinstance(funnel, dict) or any(enabled and str(address).endswith(f":{port}") for address, enabled in funnel.items()):
         raise TailnetError(
-            "Tailscale Funnel exposes port 443, and with it /photoctl, publicly. Turn Funnel off for port 443; "
+            f"Tailscale Funnel exposes port {port}, and with it /photoctl, publicly. Turn Funnel off for port {port}; "
             "until then PhotoCTL refuses requests that come through it."
         )
 
@@ -173,8 +182,8 @@ def _same_target(found: str | None, target: str) -> bool:
     return found is not None and found.rstrip("/") == target.rstrip("/")
 
 
-def publish_path(*, path: str, target: str, previous: str | None = None) -> None:
-    """Point `path` on the tailnet at `target`.
+def publish_path(*, path: str, target: str, previous: str | None = None, port: int = HTTPS_PORT) -> None:
+    """Point `path` on the tailnet at `target`, on one HTTPS port.
 
     A mount already there is replaced only when it is PhotoCTL's own
     `previous` target, as after a port change. Anything else is refused.
@@ -187,28 +196,29 @@ def publish_path(*, path: str, target: str, previous: str | None = None) -> None
         raise TailnetError(f"invalid mount path: {path!r}")
     if not tailscale_path():
         raise TailnetError("Tailscale is not installed; install it from " + TAILSCALE_DOWNLOAD_URL)
-    require_private_serve()
-    existing = mount_target(path)
+    require_private_serve(port)
+    existing = mount_target(path, port=port)
     ours = _same_target(existing, target) or (previous is not None and _same_target(existing, previous))
     if existing and not ours:
-        raise TailnetError(f"{path} on the tailnet already serves {existing}")
-    proc = _run(["serve", "--bg", "--yes", "--https=443", f"--set-path={path}", target], timeout=20)
+        where = "" if port == HTTPS_PORT else f" port {port}"
+        raise TailnetError(f"{path} on the tailnet{where} already serves {existing}")
+    proc = _run(["serve", "--bg", "--yes", f"--https={port}", f"--set-path={path}", target], timeout=20)
     if proc is None:
         raise TailnetError("could not run the tailscale command")
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "tailscale serve failed").strip()
         raise TailnetError(f"could not configure Tailscale Serve: {detail}")
-    require_private_serve()
-    if not _same_target(mount_target(path), target):
+    require_private_serve(port)
+    if not _same_target(mount_target(path, port=port), target):
         raise TailnetError("Tailscale did not publish the expected endpoint.")
 
 
-def withdraw_path(*, path: str) -> None:
+def withdraw_path(*, path: str, port: int = HTTPS_PORT) -> None:
     if not path.startswith("/") or len(path) < 2:
         return
-    result = _run(["serve", "--yes", "--https=443", f"--set-path={path}", "off"], timeout=15)
+    result = _run(["serve", "--yes", f"--https={port}", f"--set-path={path}", "off"], timeout=15)
     after = _serve_status()
-    if result is None or result.returncode or after is None or mount_target(path, status=after) is not None:
+    if result is None or result.returncode or after is None or mount_target(path, port=port, status=after) is not None:
         raise TailnetError(
             f"Could not remove {path} from Tailscale Serve, or could not check that it is gone. "
             "Run `photoctl mcp uninstall tailscale` again."
@@ -223,10 +233,30 @@ def tailscale_url(config: dict[str, Any] | None) -> str | None:
     tailscale = config.get("tailscale") if isinstance(config, dict) and isinstance(config.get("tailscale"), dict) else None
     if not tailscale or not tailscale.get("hostname"):
         return None
-    return f"https://{tailscale['hostname']}{tailscale.get('path') or MOUNT_PATH}"
+    port = https_port(config)
+    host = tailscale["hostname"] if port == HTTPS_PORT else f"{tailscale['hostname']}:{port}"
+    return f"https://{host}{tailscale.get('path') or MOUNT_PATH}"
 
 
-def install(launcher: Path, *, port: int | None = None) -> dict[str, Any]:
+def _remove_old_route(target: str, port: int) -> bool:
+    """After a move: whether PhotoCTL's route on the port it left is gone."""
+    status = _serve_status()
+    if status is None:
+        return False
+    if _same_target(mount_target(MOUNT_PATH, port=port, status=status), target):
+        try:
+            withdraw_path(path=MOUNT_PATH, port=port)
+        except TailnetError:
+            return False
+    return True
+
+
+def install(launcher: Path, *, port: int | None = None, tailnet_port: int | None = None) -> dict[str, Any]:
+    """Serve the endpoint to the tailnet.
+
+    `port` is the local one and `tailnet_port` the one other devices use.
+    Without them, both stay as they are.
+    """
     status = tailscale_status()
     entry: dict[str, Any] = {"client": CLIENT_ID, "name": CLIENT_NAME, "strategy": CLIENT_ID}
     if not status["installed"]:
@@ -235,32 +265,43 @@ def install(launcher: Path, *, port: int | None = None) -> dict[str, Any]:
         return {**entry, "ok": False, "error": "Tailscale is installed but not connected. Open Tailscale, sign in, then rerun."}
     if not status["https"]:
         return {**entry, "ok": False, "error": "Enable MagicDNS and HTTPS certificates in the Tailscale admin console, then rerun."}
-    try:
-        require_private_serve()
-    except TailnetError as exc:
-        return {**entry, "ok": False, "error": str(exc)}
+    saved = load_http_config()
     # The target PhotoCTL published before this call. A new --port moves
     # the mount from it instead of tripping over it.
-    saved = load_http_config()
     previous = _target(saved) if saved and saved.get("tailscale") else None
+    old_https = https_port(saved)
+    new_https = tailnet_port or old_https
+    moves = previous is not None and new_https != old_https
+    try:
+        require_private_serve(new_https)
+    except TailnetError as exc:
+        return {**entry, "ok": False, "error": str(exc)}
     config = ensure_http_config(port=port)
     config["tailscale"] = {"hostname": status["dnsName"], "ips": status["ips"], "path": MOUNT_PATH}
+    if new_https != HTTPS_PORT:
+        config["tailscale"]["httpsPort"] = new_https
     save_http_config({key: value for key, value in config.items() if key != "token"})
 
     def keep_old_port() -> None:
-        # The mount still points at the old port. With the new one saved, a
-        # retry would take that mount for another program's and refuse it.
-        if previous and previous != _target(config):
-            old_port = saved.get("port", HTTP_DEFAULT_PORT)
-            save_http_config({key: value for key, value in config.items() if key != "token"} | {"port": old_port})
-            install_http_agent(launcher)
+        # The old mount is still there, on the old ports. With new ones saved,
+        # a retry would take that mount for another program's and refuse it.
+        if moves and _same_target(mount_target(MOUNT_PATH, port=new_https), _target(config)):
+            try:
+                withdraw_path(path=MOUNT_PATH, port=new_https)
+            except TailnetError:
+                pass
+        if previous and (moves or previous != _target(config)):
+            old = {"port": saved.get("port", HTTP_DEFAULT_PORT), "tailscale": saved["tailscale"]}
+            save_http_config({key: value for key, value in config.items() if key != "token"} | old)
+            if previous != _target(config):
+                install_http_agent(launcher)
 
     agent = install_http_agent(launcher)
     if not agent["ok"]:
         keep_old_port()
         return {**entry, "ok": False, "error": f"Could not start the endpoint service: {agent['error']}"}
     try:
-        publish_path(path=MOUNT_PATH, target=_target(config), previous=previous)
+        publish_path(path=MOUNT_PATH, target=_target(config), previous=previous, port=new_https)
     except TailnetError as exc:
         keep_old_port()
         return {**entry, "ok": False, "error": str(exc), "agent": agent}
@@ -270,16 +311,26 @@ def install(launcher: Path, *, port: int | None = None) -> dict[str, Any]:
             break
         time.sleep(0.25)
         health = http_health(config)
+    if moves:
+        # The new route works before the old one goes.
+        if not health["ok"]:
+            keep_old_port()
+            return {**entry, "ok": False, "error": f"The endpoint did not answer, so it stays on port {old_https}. Run `photoctl mcp status`."}
+        if not _remove_old_route(previous, old_https):
+            return {**entry, "ok": False, "url": tailscale_url(config), "httpsPort": new_https, "agent": agent,
+                    "error": f"PhotoCTL now serves at {tailscale_url(config)}, but its old route on port {old_https} could not be removed. "
+                    f"Run: tailscale serve --https={old_https} --set-path={MOUNT_PATH} off"}
     return {
         **entry,
         "ok": bool(health["ok"]),
         "verified": bool(health["ok"]),
         "url": tailscale_url(config),
         "port": config["port"],
+        "httpsPort": new_https,
         "health": health,
         "agent": agent,
         "snippets": remote_snippets(config),
-        "note": "Token stored in Keychain. Copy it with `photoctl mcp token --copy`. Connection commands: `photoctl mcp config --format tailscale`." if health["ok"] else "The endpoint did not become healthy. Run `photoctl mcp status`.",
+        "note": ("The address changed, so connect your other devices again. " if moves else "") + "Token stored in Keychain. Copy it with `photoctl mcp token --copy`. Connection commands: `photoctl mcp config --format tailscale`." if health["ok"] else "The endpoint did not become healthy. Run `photoctl mcp status`.",
     }
 
 
@@ -297,9 +348,10 @@ def remove() -> dict[str, Any]:
                 "Nothing was changed. Open Tailscale, then run `photoctl mcp uninstall tailscale` again. "
                 f"If Tailscale is gone for good, delete {http_config_path()} first.",
             }
-        if _same_target(mount_target(MOUNT_PATH, status=status or {}), _target(config)):
+        served_on = https_port(config)
+        if _same_target(mount_target(MOUNT_PATH, port=served_on, status=status or {}), _target(config)):
             try:
-                withdraw_path(path=MOUNT_PATH)
+                withdraw_path(path=MOUNT_PATH, port=served_on)
             except TailnetError as exc:
                 return {"client": CLIENT_ID, "ok": False, "error": str(exc)}
             withdrawn = True
@@ -324,7 +376,8 @@ def state_text(view: dict[str, Any]) -> str:
         if not view.get("agentRunning"):
             missing.append("service not running")
         if not view.get("served"):
-            missing.append("Serve mount missing")
+            port = view.get("httpsPort") or HTTPS_PORT
+            missing.append("Serve mount missing" if port == HTTPS_PORT else f"Serve mount missing on port {port}")
         if not view.get("healthy"):
             missing.append("not answering")
         detail = ", ".join(missing) if missing else "inactive"
@@ -351,16 +404,17 @@ def overview() -> dict[str, Any]:
         "configured": configured,
         "url": tailscale_url(config),
         "port": config.get("port") if config else None,
+        "httpsPort": https_port(config) if configured else None,
     }
     if configured and config is not None:
         agent = http_agent_status()
-        served = status["installed"] and _same_target(mount_target(MOUNT_PATH), _target(config))
+        served = status["installed"] and _same_target(mount_target(MOUNT_PATH, port=https_port(config)), _target(config))
         health = http_health(config)
         result.update(agentRunning=agent["running"], served=served, healthy=health["ok"], active=agent["running"] and served and health["ok"])
         if served:
             # Setup refuses public Funnel, but it can be turned on afterwards.
             try:
-                require_private_serve()
+                require_private_serve(https_port(config))
             except TailnetError as exc:
                 result.update(active=False, error=str(exc))
     return result

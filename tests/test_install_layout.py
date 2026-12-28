@@ -302,24 +302,28 @@ def test_an_install_with_its_own_prefix_and_app_folder_keeps_one_host_app(mac, n
     assert not list(mac.home.rglob(APP)) and mac.commands("root/bin") == {}
 
 
-def test_the_command_uses_the_support_folder_it_was_installed_with(mac):
+def test_the_command_finds_the_folders_it_was_installed_with(mac):
     mac.installer()
     for name in ("__init__.py", "paths.py"):
         (mac.source / "photoctl" / name).write_text((mac.repo / "photoctl" / name).read_text())
     (mac.source / "photoctl/cli.py").write_text(
-        "from photoctl import paths\ndef main():\n    print(paths.support_dir())\n    return 0\n")
+        "from photoctl import paths\ndef main():\n    print(paths.support_dir(), paths.host_app_path(), paths.launch_agent_path(), sep='\\n')\n    return 0\n")
 
-    def used(command: Path, **more: str) -> str:
-        return ok(subprocess.run([str(command)], env=mac.env(**more), capture_output=True, text=True, timeout=30)).strip()
+    def used(command: Path, **more: str) -> list[str]:
+        return ok(subprocess.run([str(command)], env=mac.env(**more), capture_output=True, text=True, timeout=30)).splitlines()
 
-    ok(mac.install(PREFIX=str(mac.home / "root")))
-    custom = mac.home / "root/bin/photoctl"
-    assert used(custom) == str(mac.home / "root" / SUPPORT)
-    assert used(custom, PHOTOCTL_SUPPORT_DIR="/named by hand") == "/named by hand"
+    root = mac.home / "root"
+    custom = root / "bin/photoctl"
+    ok(mac.install(PREFIX=str(root)))
+    assert used(custom) == [str(root / SUPPORT), str(root / "Applications" / APP), str(root / HOST_AGENT)]
+    assert used(custom, PHOTOCTL_SUPPORT_DIR="/named by hand")[0] == "/named by hand"
+    ok(mac.uninstall(PREFIX=str(root)))
+    ok(mac.install(PREFIX=str(root), PHOTOCTL_APP_DIR=str(mac.home / "My Apps")))
+    assert used(custom)[1] == str(mac.home / "My Apps" / APP)
     # An ordinary install's command names no folder, so it follows HOME.
     ok(mac.install())
     ordinary = mac.home / ".local/bin/photoctl"
-    assert used(ordinary) == str(mac.home / SUPPORT)
+    assert used(ordinary) == [str(mac.home / SUPPORT), str(mac.home / "Applications" / APP), str(mac.home / HOST_AGENT)]
     assert "PHOTOCTL_SUPPORT_DIR" not in ordinary.read_text()
 
 

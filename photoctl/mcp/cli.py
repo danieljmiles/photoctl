@@ -70,6 +70,8 @@ def register_mcp_command(sub: argparse._SubParsersAction) -> argparse.ArgumentPa
     install.add_argument("--yes", action="store_true", help=argparse.SUPPRESS)
     install.add_argument("--dry-run", dest="dry_run", action="store_true", help="Report what would change without changing it")
     install.add_argument("--port", type=int, metavar="PORT", help=f"Loopback port for tailscale (default {HTTP_DEFAULT_PORT})")
+    install.add_argument("--https-port", dest="https_port", type=int, metavar="PORT",
+                         help="Port your other devices use for tailscale (default 443, or the one in use)")
 
     uninstall = action("uninstall", "Disconnect PhotoCTL from AI apps", aliases=["remove"])
     uninstall.add_argument("clients_pos", nargs="*", metavar="CLIENT", help=CLIENTS_HELP)
@@ -202,11 +204,20 @@ def run_install(args: argparse.Namespace, json_mode: bool) -> int:
     if refused is not None:
         return refused
     dry_run = bool(getattr(args, "dry_run", False))
-    port = getattr(args, "port", None)
+    port, https_port = getattr(args, "port", None), getattr(args, "https_port", None)
+    if https_port is not None:
+        problem = None
+        if not 1 <= https_port <= 65535:
+            problem = "argument --https-port: expected 1...65535"
+        elif "tailscale" not in clients:
+            problem = f"--https-port is for tailscale. Run: photoctl mcp install tailscale --https-port {https_port}"
+        if problem:
+            emit_error(code="invalid_argument", message=problem)
+            return 2
     if not clients:
         payload = install_detected(dry_run=dry_run)
     else:
-        results = [install_client(client, dry_run=dry_run, port=port) for client in clients]
+        results = [install_client(client, dry_run=dry_run, port=port, https_port=https_port) for client in clients]
         payload = {"ok": all(item.get("ok") for item in results), "clients": results}
     if json_mode:
         emit_json(payload)

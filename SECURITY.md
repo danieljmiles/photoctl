@@ -106,11 +106,12 @@ script it runs reads the `id` of each selected item and nothing else.
 `mcp serve` is stdio by default. `mcp serve --http` listens on
 loopback only, on port 7364 by default (`127.0.0.1:7364`;
 `mcp install tailscale --port` changes it). Tailscale Serve is the network
-boundary (`https://<mac>.<tailnet>.ts.net/photoctl`). The HTTP
+boundary (`https://<mac>.<tailnet>.ts.net/photoctl`, on port 443 unless
+`--https-port` chose another). The HTTP
 endpoint requires a bearer token stored in the login Keychain. Its mode-0600
 JSON file stores connection metadata only. Existing plaintext credentials
 migrate after a successful Keychain write. Setup refuses public Funnel on
-port 443, `mcp status` reports Funnel if it is turned on later, and the
+that port, `mcp status` reports Funnel if it is turned on later, and the
 endpoint refuses any request Tailscale marks as coming through Funnel
 (`Tailscale-Funnel-Request`). Tokens never appear in command output or
 generated client configs; `mcp token --copy` transfers one through the

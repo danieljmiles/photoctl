@@ -349,6 +349,11 @@ def test_uninstall_finishes_when_the_command_itself_cannot_run(repo_root, tmp_pa
     assert result.returncode == 0, result.stderr
     assert "tailscale serve --https=443 --set-path=/photoctl off" in result.stderr
     assert not client.exists()
+    executable(client, launcher('exec /nonexistent/python3 "$@"'))
+    settings = tmp_path / "home/.config/photoctl/mcp-http.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text('{"tailscale": {"httpsPort": 8443}}')
+    assert "--https=8443 " in uninstall(repo_root, tmp_path).stderr
 
 
 ZSH_LINE = 'export PATH="$PATH:$HOME/bin"'

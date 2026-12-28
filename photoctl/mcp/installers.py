@@ -284,13 +284,13 @@ def _missing_command(entry: dict[str, Any], name: str, argv: list[str], dry_run:
     return {**entry, "ok": False, "error": message}
 
 
-def install_client(client: str, *, dry_run: bool = False, port: int | None = None) -> dict[str, Any]:
+def install_client(client: str, *, dry_run: bool = False, port: int | None = None, https_port: int | None = None) -> dict[str, Any]:
     launcher = launcher_mod.launcher_path()
     entry: dict[str, Any] = {"client": client, "command": str(launcher), "ok": False}
     if client == "tailscale":
         if dry_run:
             return {**entry, "ok": True, "dryRun": True, "strategy": "tailscale"}
-        return tailscale.install(launcher, port=port)
+        return tailscale.install(launcher, port=port, tailnet_port=https_port)
     if client == "claude-code":
         plugin = claude_code_plugin()
         if plugin:
