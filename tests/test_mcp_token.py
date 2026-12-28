@@ -407,13 +407,17 @@ def test_a_move_that_fails_leaves_the_old_route_working(endpoint, monkeypatch, t
     assert http_transport.load_http_config() == saved
 
 
-@pytest.mark.parametrize("handler, named", [({"Path": "/Users/me/shared"}, "/Users/me/shared"), ({"Text": "hi"}, "something else")])
-def test_a_route_that_shares_files_is_not_replaced(monkeypatch, handler, named):
+@pytest.mark.parametrize("path, handler, named", [
+    ("/photoctl/", {"Path": "/Users/me/shared"}, "/Users/me/shared"),  # How Tailscale keeps a folder.
+    ("/photoctl", {"Path": "/Users/me/file.txt"}, "/Users/me/file.txt"),
+    ("/photoctl", {"Text": "hi"}, "something else"),
+])
+def test_a_route_that_shares_files_is_not_replaced(monkeypatch, path, handler, named):
     commands = []
 
     def run(arguments, *, timeout):
         commands.append(arguments)
-        return subprocess.CompletedProcess(arguments, 0, json.dumps({"Web": {f"{HOST}:8443": {"Handlers": {"/photoctl": handler}}}}), "")
+        return subprocess.CompletedProcess(arguments, 0, json.dumps({"Web": {f"{HOST}:8443": {"Handlers": {path: handler}}}}), "")
 
     monkeypatch.setattr(tailscale, "tailscale_path", lambda: "/usr/local/bin/tailscale")
     monkeypatch.setattr(tailscale, "_run", run)

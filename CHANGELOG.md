@@ -2,6 +2,10 @@
 
 All notable changes to PhotoCTL are recorded here. PhotoCTL uses semantic versioning.
 
+## Unreleased
+
+- Setup really leaves a folder shared at `/photoctl` in Tailscale Serve alone. 1.3.0 missed it, because Tailscale stores a folder's path with a slash at the end.
+
 ## 1.3.0
 
 - **PhotoCTL works when it was installed with your own `PREFIX`.** `photoctl` looked for its app's connection in the default support folder, so every read failed unless `PHOTOCTL_SUPPORT_DIR` was set. It now uses the folder it was installed with. `PHOTOCTL_SUPPORT_DIR` still wins.

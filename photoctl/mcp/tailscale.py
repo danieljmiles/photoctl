@@ -139,7 +139,11 @@ def https_port(config: dict[str, Any] | None) -> int:
 
 
 def mount_target(path: str, *, port: int = HTTPS_PORT, status: dict | None = None) -> str | None:
-    """What `path` serves on that port, or None when it is free."""
+    """What `path` serves on that port, or None when it is free.
+
+    Tailscale keeps a shared folder under the path with a slash at the end, and
+    drops it when the path is set without one, so both spellings count.
+    """
     payload = status if status is not None else (_serve_status() or {})
     web = payload.get("Web")
     if not isinstance(web, dict):
@@ -151,7 +155,7 @@ def mount_target(path: str, *, port: int = HTTPS_PORT, status: dict | None = Non
         if (raw_port if separator else str(HTTPS_PORT)) != str(port):
             continue
         handlers = value.get("Handlers")
-        handler = handlers.get(path) if isinstance(handlers, dict) else None
+        handler = (handlers.get(path) or handlers.get(path + "/")) if isinstance(handlers, dict) else None
         if handler is not None:
             # A route can also share a folder or a text. It is taken either way.
             named = (handler.get("Proxy") or handler.get("Path")) if isinstance(handler, dict) else None
