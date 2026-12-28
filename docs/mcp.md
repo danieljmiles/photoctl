@@ -2,7 +2,7 @@
 
 MCP (Model Context Protocol) is the open protocol AI apps use to discover
 and call tools. With PhotoCTL connected, Claude Code, Claude Desktop,
-Codex, Grok Build, Antigravity, Hermes, and other MCP clients get 10 tools with validated
+Codex, Grok Build, Antigravity, Hermes, and other MCP clients get 10 tools (14 with [editing](#editing) on) with validated
 arguments. Clients on MCP 2026-07-28 can also use the [`photos` skill](#skill),
 [long calls as tasks](#long-calls), and [file transfer](#files). No tool
 changes the library; `photoctl_export` writes new files into a folder you
@@ -151,6 +151,42 @@ that use them: `photoctl_recent` and `photoctl_favorites` (now `photoctl_search`
 `photoctl_lookup`), and `photoctl_folders`, `photoctl_stats`, and
 `photoctl_capabilities` (now `photoctl_run`).
 
+### Editing
+
+After `photoctl edit on` in Terminal, four more tools appear. No tool can turn
+editing on. Apps that already listed the tools may need to reconnect.
+
+| Tool | Arguments | Does |
+| --- | --- | --- |
+| `photoctl_edit_preview` | `asset_id`, `settings` (sliders and crop), `layers`, `draft`, `fresh`, `highlight`, `uncropped`, `compare`, `width`, `zoomX`, `zoomY` | draws the edit and returns the image and a `draft`; saves nothing |
+| `photoctl_edit_apply` | `asset_id`, `draft` | saves the edit on the photo |
+| `photoctl_edit_undo` | `asset_id`, `original` | goes back one edit, or to the original |
+| `photoctl_mark` | `album`, `asset_ids`, `undo` | puts photos in the album To Delete, Best Photos, or To Retouch, or takes them out; deletes nothing |
+
+The last three are `readOnlyHint: false`, because they change the library.
+`photoctl_edit_apply` is `destructiveHint: false`, because the original and the earlier
+edits stay. The other two are `destructiveHint: true`: undo has no redo, and `photoctl_mark`
+can take photos out of an album. Every app connected to PhotoCTL gets these tools, one on
+another device over [Tailscale](#connect-your-other-devices-tailscale) too. The sliders are those of
+[`photoctl edit`](commands.md#edit), and [layers](commands.md#layers) edit parts of
+the photo. In `settings`, `cropAspect` is a shape such as `4:5` and `cropTo` a box that has to stay in;
+PhotoCTL works out the crop, and returns its box, its size, how much of the photo it keeps, and a note when it
+is too small to print on a full page. `neutral` is a point on something white or gray, and sets warmth and tint. `compare`
+shows the original and the edit in one picture, with up to four small faces drawn larger, before and after. `highlight` returns only the layer it shows.
+
+A preview with only `asset_id` starts at the edit that is saved, and lists `readyLayers`, the parts of the
+photo a layer can use by name alone. Every further preview goes on from the last one of that photo. When a draft
+of the photo was not saved, the look with only `asset_id` names it in `note`. Pass a `draft`
+to go back to an earlier one, and to save. `zoomX` and `zoomY` are measured on the picture as shown, after any
+crop, and areas and `cropTo` on the whole photo. The host keeps the last 400 drafts used, until it quits.
+Small faces are drawn larger below the photo, and `faces` says when there was no room for all. A layer sent with
+`areas` comes back with `covers`, how much of the photo they take in, so one that missed stands out. `burntOut` says how much of the picture the edit turned
+white where the original had detail, and where; it is left out when there is none to speak of. `tilted`, in a first
+preview, gives the `straighten` that would level the photo, up to 3 degrees. It is a hint: a slope or a wall seen from the side can look like a horizon.
+`skin` names each face whose skin has a color skin does not have in plain light, such as pink or gray, and
+what to add to warmth, tint, and saturation to make it natural. In the light of a colored lamp it gives no
+numbers, because a natural face would look pasted in. A statue or a painted face can look gray to it.
+
 Each tool lists its accepted arguments. `search` takes album and location
 filters; `duplicates` also takes album filters. Dates are accepted by
 `search` and `duplicates`.
@@ -170,7 +206,7 @@ narrowed says so in `filter`.
 
 ### What is fetched from iCloud
 
-`photoctl_preview` and `photoctl_export` work on photos the app names, so they
+`photoctl_preview`, `photoctl_export`, and the edit tools work on photos the app names, so they
 download what is not on this Mac. Nothing is asked first.
 
 A search with `text_in_image` or `label` reads up to 100 images a page that
@@ -182,7 +218,7 @@ photoctl mcp icloud-default on           # off to start with; no tool can change
 ```
 
 `photoctl_match`, and `photoctl_duplicates` with `verify`, download only with
-`icloud: true`. Preview, export, and search still take `icloud` as well,
+`icloud: true`. Preview, export, edit, and search take `icloud` as well,
 though it is not listed: `false` means no download, whatever the setting.
 
 ### `photoctl_preview`
@@ -209,8 +245,8 @@ had, or how many faces were enlarged when there was no room for all. There is no
 
 It is a derived preview, never the original: use `photoctl_export` for
 files. The host uses the copy on this Mac when it is good enough for the size
-asked for, and otherwise fetches one of that size from iCloud. Only a zoom
-or an export fetches the original.
+asked for, and otherwise fetches one of that size from iCloud. Only a zoom, an
+edit, or an export fetches the original.
 
 ### `photoctl_export`
 

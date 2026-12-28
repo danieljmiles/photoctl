@@ -39,6 +39,10 @@ EXPECTED_TOOLS = (
     "photoctl_selection",
     "photoctl_duplicates",
     "photoctl_export",
+    "photoctl_edit_preview",
+    "photoctl_edit_apply",
+    "photoctl_edit_undo",
+    "photoctl_mark",
     "photoctl_match",
     "photoctl_stats",
     "photoctl_run",
@@ -118,6 +122,7 @@ SAMPLE = {
     # The server stores the file and passes its path on.
     "file": "/tmp/photo.jpg",
     "full": True,
+    "undo": True,
 }
 
 ADVERTISED = [

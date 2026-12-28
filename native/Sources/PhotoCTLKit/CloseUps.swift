@@ -14,15 +14,15 @@ enum CloseUps {
     /// The faces worth a close-up in a photo drawn this large, from left to
     /// right. `faces` are fractions of it, from the bottom left. One that is
     /// large already needs none, and one far smaller than the rest is a passer-by.
-    static func chosen(_ faces: [CGRect], in size: CGSize) -> [CGRect] {
-        Array(worthy(faces, in: size).sorted { $0.height > $1.height }.prefix(max(1, Int(size.width / side(size)))))
+    static func chosen(_ faces: [CGRect], in size: CGSize, most: Int? = nil) -> [CGRect] {
+        Array(worthy(faces, in: size).sorted { $0.height > $1.height }.prefix(most ?? max(1, Int(size.width / side(size)))))
             .sorted { $0.midX < $1.midX }
     }
 
     /// Says how many got a close-up when there was no room for all, or whoever
     /// looks would think the rest were checked too.
-    static func note(_ faces: [CGRect], in size: CGSize) -> String? {
-        let all = worthy(faces, in: size).count, shown = chosen(faces, in: size).count
+    static func note(_ faces: [CGRect], in size: CGSize, most: Int? = nil) -> String? {
+        let all = worthy(faces, in: size).count, shown = chosen(faces, in: size, most: most).count
         return shown < all ? "\(shown) of \(all) faces enlarged" : nil
     }
 
@@ -37,9 +37,20 @@ enum CloseUps {
     /// The photo with those faces in a row below it, cut from `source`, the same
     /// photo drawn larger.
     static func below(_ photo: CGImage, faces: [CGRect], from source: CGImage) throws -> CGImage {
-        let size = CGSize(width: photo.width, height: photo.height), side = Int(side(size))
+        try below(photo, faces.map { (source, $0) }, side: Int(side(CGSize(width: photo.width, height: photo.height))))
+    }
+
+    /// Faces next to each other in twos, such as before and after an edit, two
+    /// of these pairs to a row.
+    static func below(_ photo: CGImage, pairs: [(source: CGImage, face: CGRect)]) throws -> CGImage {
+        let across = min(4, max(1, pairs.count)), room = (photo.width - gap * (across - 1)) / across
+        return try below(photo, pairs, side: min(room, Int(side(CGSize(width: photo.width, height: photo.height)))), across: across)
+    }
+
+    private static func below(_ photo: CGImage, _ faces: [(source: CGImage, face: CGRect)], side: Int, across: Int = .max) throws -> CGImage {
+        let size = CGSize(width: photo.width, height: photo.height)
         guard !faces.isEmpty, side >= 32 else { return photo }
-        let strip = side + gap
+        let row = side + gap, strip = row * ((faces.count - 1) / across + 1)
         guard let space = CGColorSpace(name: CGColorSpace.displayP3), let context = CGContext(
             data: nil, width: photo.width, height: photo.height + strip, bitsPerComponent: 8, bytesPerRow: 0, space: space,
             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
@@ -48,9 +59,9 @@ enum CloseUps {
         context.setFillColor(gray: 0.1, alpha: 1)
         context.fill(CGRect(x: 0, y: 0, width: photo.width, height: photo.height + strip))
         context.draw(photo, in: CGRect(origin: CGPoint(x: 0, y: strip), size: size))
-        for (index, face) in faces.enumerated() {
+        for (index, (source, face)) in faces.enumerated() {
             guard let cut = source.cropping(to: around(face, in: CGSize(width: source.width, height: source.height))) else { continue }
-            context.draw(cut, in: CGRect(x: index * (side + gap), y: 0, width: side, height: side))
+            context.draw(cut, in: CGRect(x: index % across * row, y: strip - row * (index / across + 1), width: side, height: side))
         }
         guard let image = context.makeImage() else { throw PhotoCTLError.previewUnavailable("Could not draw the faces.") }
         return image

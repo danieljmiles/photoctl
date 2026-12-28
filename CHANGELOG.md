@@ -6,9 +6,21 @@ All notable changes to PhotoCTL are recorded here. PhotoCTL uses semantic versio
 
 - Setup really leaves a folder shared at `/photoctl` in Tailscale Serve alone. 1.3.0 missed it, because Tailscale stores a folder's path with a slash at the end.
 
+### Edit
+
+- **`photoctl edit` edits a photo in place.** Exposure, contrast, highlights, shadows, color, clarity, sharpness, noise, straighten, and crop to a shape such as 4:5. RAW files are developed with Apple's RAW engine, an iPhone's starting from the picture the iPhone made, and HDR is kept. A saved picture is compared with a drawing of the edit first, to catch large faults. The original stays, `undo` steps back, and `revert` restores it.
+- **Layers edit part of a photo**, as many as you like: `--layers` takes gradients, ovals, outlines, brush strokes, and ranges of color, brightness, or depth, or finds the subject, people, faces, eyes, lips, sky, skin, hair, teeth, and glasses. On macOS 27 it finds any object from one point. A first `preview` lists the layers a photo offers, such as its sky, each person, and the background, and a layer can use one by name alone. `--highlight` shows what a layer covers, `--compare` puts the original next to the edit, with small faces drawn larger, and `--draft` goes on from a preview.
+- Editing is off until you run `photoctl edit on`. While it is on, AI apps also get `photoctl_edit_preview`, `photoctl_edit_apply`, and `photoctl_edit_undo`.
+- **`photoctl mark` collects photos in one of three albums**: To Delete, Best Photos, or To Retouch. You look through them and decide; it deletes nothing, never marks a favorite to delete, and needs `photoctl edit on`. AI apps get it as `photoctl_mark`.
+- **Crop by what has to stay in.** `--crop-to X,Y,W,H` takes a box and works out the smallest crop of your shape around it. Results give the box a crop shows, and say when it is too small to print on a full page.
+- **White balance from one point.** `--neutral X,Y` takes a point on something white or gray and works out warmth and tint.
+- **An edit preview says when skin looks wrong**, such as pink or gray, and which numbers to add to warmth, tint, and saturation to make it natural.
+- **An edit preview says when the horizon is tilted**, and by how much to straighten it.
+- `preview` and `edit preview` take `--zoom X,Y` to show one part of a photo at full resolution. AI apps get the same.
+- A photo that already has an edit from Photos or another app is never touched. Live Photos, animated images, and pictures with transparent parts are refused.
+
 ### Search
 
-- `preview` takes `--zoom X,Y` to show one part of a photo at full resolution. AI apps get the same.
 - `--unedited` lists only what nobody has edited. AI apps get the same as `unedited`.
 
 ### AI apps
@@ -19,7 +31,7 @@ All notable changes to PhotoCTL are recorded here. PhotoCTL uses semantic versio
 - Ten tools are listed instead of 18. The other eight are covered by `photoctl_search`, `photoctl_lookup`, and `photoctl_run`, and still work when called.
 - **`photoctl_preview` shows up to 24 photos in one picture**, each with its id, so an app can choose between them in one look. In Terminal, give `preview` several ids. A photo that is missing or drawn from a small copy says so. Two to four are drawn large with small faces enlarged below, and in a larger set `similar` groups those of one scene.
 - `photoctl mcp raw-default on` makes `raw` the default `subtype` of `photoctl_search`. It is off to start with.
-- **A preview or an export now gets what it needs from iCloud without `icloud: true`.** It uses this Mac's copy when that is good enough, and a preview fetches one of its own size instead of the original. `icloud: false` still means no download. In Terminal, `--icloud` decides as before.
+- **A preview, an edit, or an export gets what it needs from iCloud without `icloud: true`.** It uses this Mac's copy when that is good enough, and a preview fetches one of its own size instead of the original. `icloud: false` still means no download. In Terminal, `--icloud` decides as before.
 - `photoctl mcp icloud-default on` lets a search of what images show download those that are only in iCloud. It is off to start with, and `icloud` still decides for one call.
 - Previews are 756 pixels wide by default, half the cost of 1024. `width` goes up to 2048.
 

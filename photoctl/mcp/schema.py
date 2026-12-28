@@ -67,12 +67,16 @@ _CHECKED_ONLY = {"additionalProperties", "maxLength", "minItems", "maxItems", "m
 def shown(schema: dict[str, Any]) -> dict[str, Any]:
     """A schema as `tools/list` shows it: what an agent needs to write a call.
 
-    Deprecated arguments still work and are not shown.
+    Deprecated arguments still work and are not shown. An object that has a
+    description is shown by that alone.
     """
 
     brief = {key: value for key, value in schema.items() if key not in _CHECKED_ONLY}
     if "properties" in brief:
-        brief["properties"] = {name: shown(prop) for name, prop in brief["properties"].items() if not prop.get("deprecated")}
+        if "description" in brief:
+            del brief["properties"]
+        else:
+            brief["properties"] = {name: shown(prop) for name, prop in brief["properties"].items() if not prop.get("deprecated")}
     if isinstance(brief.get("items"), dict):
         brief["items"] = shown(brief["items"])
     return brief
@@ -83,17 +87,22 @@ def validate_arguments(schema: dict[str, Any], arguments: Any) -> dict[str, Any]
         arguments = {}
     if not isinstance(arguments, dict):
         raise JsonRpcError(INVALID_PARAMS, "Tool arguments must be an object")
+    return _validate_object("", schema, arguments)
+
+
+def _validate_object(path: str, schema: dict[str, Any], value: dict[str, Any]) -> dict[str, Any]:
     properties = schema.get("properties") or {}
+    prefix = f"{path}." if path else ""
     for name in schema.get("required") or []:
-        if name not in arguments:
-            raise JsonRpcError(INVALID_PARAMS, f"Missing required argument: {name}")
-    unknown = [key for key in arguments if key not in properties]
+        if name not in value:
+            raise JsonRpcError(INVALID_PARAMS, f"Missing required argument: {prefix}{name}")
+    unknown = [key for key in value if key not in properties]
     if unknown:
         raise JsonRpcError(
             INVALID_PARAMS,
-            f"Unknown argument: {unknown[0]}. Allowed: {', '.join(properties) or 'none'}",
+            f"Unknown argument: {prefix}{unknown[0]}. Allowed: {', '.join(properties) or 'none'}",
         )
-    return {name: _validate_value(name, properties[name], value) for name, value in arguments.items()}
+    return {name: _validate_value(f"{prefix}{name}", properties[name], item) for name, item in value.items()}
 
 
 def _validate_value(name: str, spec: dict[str, Any], value: Any) -> Any:
@@ -135,6 +144,10 @@ def _validate_value(name: str, spec: dict[str, Any], value: Any) -> Any:
         if coerced is None:
             raise JsonRpcError(INVALID_PARAMS, f"Argument {name} must be true or false")
         return coerced
+    if expected == "object":
+        if not isinstance(value, dict):
+            raise JsonRpcError(INVALID_PARAMS, f"Argument {name} must be an object")
+        return _validate_object(name, spec, value)
     if expected == "array":
         if not isinstance(value, list):
             raise JsonRpcError(INVALID_PARAMS, f"Argument {name} must be an array")

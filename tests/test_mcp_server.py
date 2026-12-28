@@ -305,7 +305,7 @@ def test_an_executor_failure_becomes_an_internal_error():
 
 def test_every_tool_no_other_covers_is_listed(dispatcher):
     listed = dispatcher.handle(request("tools/list"))["result"]["tools"]
-    assert [tool["name"] for tool in listed] == [tool.name for tool in TOOLS if tool.listed]
+    assert [tool["name"] for tool in listed] == [tool.name for tool in TOOLS if tool.listed and not tool.editing]
 
 
 def test_a_tool_another_one_covers_still_works(dispatcher):
@@ -330,10 +330,12 @@ def test_the_listing_stays_small():
 
 @pytest.mark.parametrize("spec", TOOLS, ids=lambda spec: spec.name)
 def test_every_tool_declares_whether_it_writes(spec):
-    """Only export writes, and only new files: nothing is destructive."""
+    """Only undo and mark can take something away: an edit, or a photo from an album."""
     descriptor = spec.descriptor()
-    assert descriptor["annotations"]["readOnlyHint"] is (spec.name != "photoctl_export")
-    assert descriptor["annotations"]["destructiveHint"] is False
+    assert descriptor["annotations"]["readOnlyHint"] is (
+        spec.name not in {"photoctl_export", "photoctl_edit_apply", "photoctl_edit_undo", "photoctl_mark"}
+    )
+    assert descriptor["annotations"]["destructiveHint"] is (spec.name in {"photoctl_edit_undo", "photoctl_mark"})
     assert descriptor["description"].strip()
 
 
@@ -349,7 +351,7 @@ def test_a_tool_call_needs_a_name(dispatcher):
 def test_an_unknown_tool_lists_the_real_ones(dispatcher):
     error = dispatcher.handle(request("tools/call", {"name": "photoctl_delete"}))["error"]
     assert error["code"] == INVALID_PARAMS
-    assert error["data"]["availableTools"] == list(TOOLS_BY_NAME)
+    assert error["data"]["availableTools"] == [tool.name for tool in TOOLS if not tool.editing]
 
 
 def test_a_tool_call_answers_once(dispatcher):
