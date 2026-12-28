@@ -407,6 +407,21 @@ def test_a_move_that_fails_leaves_the_old_route_working(endpoint, monkeypatch, t
     assert http_transport.load_http_config() == saved
 
 
+@pytest.mark.parametrize("handler, named", [({"Path": "/Users/me/shared"}, "/Users/me/shared"), ({"Text": "hi"}, "something else")])
+def test_a_route_that_shares_files_is_not_replaced(monkeypatch, handler, named):
+    commands = []
+
+    def run(arguments, *, timeout):
+        commands.append(arguments)
+        return subprocess.CompletedProcess(arguments, 0, json.dumps({"Web": {f"{HOST}:8443": {"Handlers": {"/photoctl": handler}}}}), "")
+
+    monkeypatch.setattr(tailscale, "tailscale_path", lambda: "/usr/local/bin/tailscale")
+    monkeypatch.setattr(tailscale, "_run", run)
+    with pytest.raises(tailscale.TailnetError, match=f"port 8443 already serves {named}"):
+        tailscale.publish_path(path="/photoctl", target=OURS, port=8443)
+    assert all("status" in command for command in commands)
+
+
 def test_only_funnel_on_the_port_in_use_counts(endpoint, monkeypatch):
     _set_up(httpsPort=8443)
     _fake_tailnet(monkeypatch, {8443: OURS}, funnel=(443,))

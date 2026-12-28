@@ -7,6 +7,7 @@ All notable changes to PhotoCTL are recorded here. PhotoCTL uses semantic versio
 - **PhotoCTL works when it was installed with your own `PREFIX`.** `photoctl` looked for its app's connection in the default support folder, so every read failed unless `PHOTOCTL_SUPPORT_DIR` was set. It now uses the folder it was installed with. `PHOTOCTL_SUPPORT_DIR` still wins.
 - **`photoctl doctor` checks the right folders for such an install.** It looked for the app in `~/Applications`, and warned that the background service wasn't loaded when it was.
 - **`photoctl mcp install tailscale --https-port PORT`** chooses the port your other devices use, for when 443 is taken or is public through Funnel. Without it nothing changes: the port is 443, or the one you chose before. See [Connect your other devices](docs/mcp.md#connect-your-other-devices-tailscale).
+- Setup no longer replaces a `/photoctl` path in Tailscale Serve that shares a folder. It only knew to leave other services alone.
 
 ## 1.2.1
 
